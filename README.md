@@ -133,7 +133,10 @@ the parked container is removed. On failure the new one is removed and the old o
 
 `http://<host>:8120`. Without `MRDNA_UI_PASSWORD` it's **read-only**, and the Discord buttons
 still work. With it set, the whole UI needs basic auth and gets Approve / Retry / Skip buttons,
-"Check now", and per-container policy overrides. The `/update/<id>` page shows the full release notes.
+"Check now", and a **Settings** panel on every container: policy, auto-update level, track, tag regex
+and release-notes repo. **Save** stores them in Mr-DNA's database, so they survive restarts and
+redeploys and win over labels; the container is re-checked straight away. **Reset to labels**
+clears them. Containers with saved settings show a *saved in UI* badge. The `/update/<id>` page shows the full release notes.
 
 ## Settings
 

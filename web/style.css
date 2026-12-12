@@ -42,7 +42,7 @@ h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: .08em; color: v
 .grid tr.st-error { box-shadow: inset 3px 0 var(--red); }
 .muted { color: var(--muted); }
 .small { font-size: .8rem; }
-.policy select { background: #0f1a12; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px; font: inherit; font-size: .85rem; }
+.settings-form select, .settings-form input { background: #0f1a12; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px; font: inherit; font-size: .85rem; }
 .open { margin-bottom: 6px; }
 
 .pill { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: .78rem; border: 1px solid var(--line); white-space: nowrap; }
@@ -71,3 +71,10 @@ h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: .08em; color: v
 #toast { position: fixed; bottom: 20px; right: 20px; background: #213a27; border: 1px solid var(--amber); border-radius: 8px; padding: 10px 16px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 420px; }
 #toast.show { opacity: 1; }
 #toast.err { border-color: var(--red); }
+
+.settings summary { cursor: pointer; color: var(--amber); font-size: .85rem; margin-top: 4px; }
+.settings-form { display: grid; gap: 8px; margin-top: 8px; padding: 10px; background: #0f1a12; border: 1px solid var(--line); border-radius: 8px; min-width: 260px; }
+.settings-form label { display: grid; gap: 3px; font-size: .78rem; color: var(--muted); }
+.settings-form select, .settings-form input { width: 100%; font-family: inherit; }
+.settings-form input { padding: 4px 6px; }
+.p-saved { color: var(--blue); border-color: #2c4f8a; font-size: .7rem; }

@@ -49,25 +49,54 @@
   <td><code>{{.Image}}</code></td>
   <td><span class="pill p-{{slug .State}}">{{.State}}</span>{{if .Reason}}<div class="muted small">{{.Reason}}</div>{{end}}</td>
   <td>
-    <form class="policy" data-key="{{.Key}}">
-      <select name="policy" {{if $.ReadOnly}}disabled{{end}} aria-label="Policy for {{.Key}}">
-        <option value="">labels/default</option>
-        {{$p := printf "%s" .Policy}}
-        <option value="auto" {{if and (eq .PolicySrc "override") (eq $p "auto")}}selected{{end}}>auto</option>
-        <option value="approve" {{if and (eq .PolicySrc "override") (eq $p "approve")}}selected{{end}}>approve</option>
-        <option value="notify" {{if and (eq .PolicySrc "override") (eq $p "notify")}}selected{{end}}>notify</option>
-        <option value="ignore" {{if and (eq .PolicySrc "override") (eq $p "ignore")}}selected{{end}}>ignore</option>
-      </select>
-      <select name="autolevel" {{if $.ReadOnly}}disabled{{end}} aria-label="Auto-update level for {{.Key}}">
-        <option value="">labels/default</option>
-        {{$l := .AutoLevel.String}}
-        <option value="digest" {{if and (eq .AutoSrc "override") (eq $l "digest")}}selected{{end}}>≤ digest</option>
-        <option value="patch" {{if and (eq .AutoSrc "override") (eq $l "patch")}}selected{{end}}>≤ patch</option>
-        <option value="minor" {{if and (eq .AutoSrc "override") (eq $l "minor")}}selected{{end}}>≤ minor</option>
-        <option value="major" {{if and (eq .AutoSrc "override") (eq $l "major")}}selected{{end}}>≤ major</option>
-      </select>
-      <div class="muted small">now: <b>{{.Policy}}</b>{{if eq $p "auto"}} ≤ {{$l}}{{end}} <i>({{.PolicySrc}})</i></div>
-    </form>
+    <div class="small">
+      <b>{{.Policy}}</b>{{if eq (printf "%s" .Policy) "auto"}} ≤ {{.AutoLevel}}{{end}} <span class="muted">({{.PolicySrc}})</span>
+      · track <b>{{.Track}}</b>{{if .TagPattern}} · tags <code>{{.TagPattern}}</code>{{end}}
+      {{if .Override.Policy}}<span class="pill p-saved">saved in UI</span>{{else if .Override.Track}}<span class="pill p-saved">saved in UI</span>{{else if .Override.AutoLevel}}<span class="pill p-saved">saved in UI</span>{{else if .Override.TagPattern}}<span class="pill p-saved">saved in UI</span>{{else if .Override.ReleaseRepo}}<span class="pill p-saved">saved in UI</span>{{end}}
+    </div>
+    <details class="settings">
+      <summary>Settings</summary>
+      <form class="settings-form" data-key="{{.Key}}">
+        {{$o := .Override}}
+        <label>Policy
+          <select name="Policy" {{if $.ReadOnly}}disabled{{end}}>
+            <option value="">use label/default</option>
+            <option value="auto" {{if eq $o.Policy "auto"}}selected{{end}}>auto: apply by itself</option>
+            <option value="approve" {{if eq $o.Policy "approve"}}selected{{end}}>approve: ask me</option>
+            <option value="notify" {{if eq $o.Policy "notify"}}selected{{end}}>notify: tell me only</option>
+            <option value="ignore" {{if eq $o.Policy "ignore"}}selected{{end}}>ignore: don't check</option>
+          </select>
+        </label>
+        <label>Auto-update up to
+          <select name="AutoLevel" {{if $.ReadOnly}}disabled{{end}}>
+            <option value="">use label/default</option>
+            <option value="digest" {{if eq $o.AutoLevel "digest"}}selected{{end}}>digest (same tag rebuilt)</option>
+            <option value="patch" {{if eq $o.AutoLevel "patch"}}selected{{end}}>patch (1.2.3 → 1.2.4)</option>
+            <option value="minor" {{if eq $o.AutoLevel "minor"}}selected{{end}}>minor (1.2 → 1.3)</option>
+            <option value="major" {{if eq $o.AutoLevel "major"}}selected{{end}}>major (1 → 2)</option>
+          </select>
+        </label>
+        <label>Track
+          <select name="Track" {{if $.ReadOnly}}disabled{{end}}>
+            <option value="">use label/default</option>
+            <option value="both" {{if eq $o.Track "both"}}selected{{end}}>both: new builds + new tags</option>
+            <option value="digest" {{if eq $o.Track "digest"}}selected{{end}}>digest: new builds of my tag only</option>
+            <option value="tags" {{if eq $o.Track "tags"}}selected{{end}}>tags: newer version tags only</option>
+          </select>
+        </label>
+        <label>Only tags matching (regex)
+          <input name="TagPattern" value="{{$o.TagPattern}}" placeholder="{{if eq .PatternSrc "label"}}label: {{.TagPattern}}{{else}}e.g. ^16\.{{end}}" maxlength="200" {{if $.ReadOnly}}disabled{{end}} spellcheck="false">
+        </label>
+        <label>Release notes repo
+          <input name="ReleaseRepo" value="{{$o.ReleaseRepo}}" placeholder="{{if eq .RepoSrc "label"}}label: {{.ReleaseRepo}}{{else}}owner/repo or https://host/owner/repo{{end}}" {{if $.ReadOnly}}disabled{{end}} spellcheck="false">
+        </label>
+        <div class="btns">
+          <button type="submit" class="btn sm go" {{if $.ReadOnly}}disabled{{end}}>Save</button>
+          <button type="button" class="btn sm" data-reset {{if $.ReadOnly}}disabled{{end}}>Reset to labels</button>
+        </div>
+        {{if $.ReadOnly}}<p class="muted small">Read-only: set <code>MRDNA_UI_PASSWORD</code> in .env and restart to edit.</p>{{end}}
+      </form>
+    </details>
   </td>
   <td>
     {{range .Open}}

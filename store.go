@@ -53,10 +53,19 @@ func shortDigest(d string) string {
 	return d
 }
 
+// Override is per-container settings saved from the web UI. Every field ""
+// means "use the container's label (or the default)".
 type Override struct {
-	Key       string
-	Policy    string // "" = use labels
-	AutoLevel string // "" = use labels
+	Key         string
+	Policy      string
+	AutoLevel   string
+	Track       string
+	TagPattern  string
+	ReleaseRepo string
+}
+
+func (o Override) Empty() bool {
+	return o.Policy == "" && o.AutoLevel == "" && o.Track == "" && o.TagPattern == "" && o.ReleaseRepo == ""
 }
 
 type Event struct {
@@ -88,6 +97,10 @@ CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT 
 `)
 	if err != nil {
 		return nil, err
+	}
+	// Columns added after the first release: add them to older databases.
+	for _, col := range []string{"track", "tag_pattern", "release_repo"} {
+		_, _ = db.Exec(`ALTER TABLE overrides ADD COLUMN ` + col + ` TEXT NOT NULL DEFAULT ''`) // "duplicate column" = already there
 	}
 	// Anything left "applying" was interrupted by a restart mid-update.
 	_, _ = db.Exec(`UPDATE updates SET status='failed', detail='interrupted: Mr-DNA restarted during the update' WHERE status='applying'`)
@@ -226,7 +239,8 @@ func (s *Store) IsSkipped(key, version string) bool {
 
 func (s *Store) GetOverride(key string) Override {
 	o := Override{Key: key}
-	err := s.db.QueryRow(`SELECT policy, auto_level FROM overrides WHERE key=?`, key).Scan(&o.Policy, &o.AutoLevel)
+	err := s.db.QueryRow(`SELECT policy, auto_level, track, tag_pattern, release_repo FROM overrides WHERE key=?`, key).
+		Scan(&o.Policy, &o.AutoLevel, &o.Track, &o.TagPattern, &o.ReleaseRepo)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Override{Key: key}
 	}
@@ -234,12 +248,14 @@ func (s *Store) GetOverride(key string) Override {
 }
 
 func (s *Store) SetOverride(o Override) error {
-	if o.Policy == "" && o.AutoLevel == "" {
+	if o.Empty() {
 		_, err := s.db.Exec(`DELETE FROM overrides WHERE key=?`, o.Key)
 		return err
 	}
-	_, err := s.db.Exec(`INSERT INTO overrides(key,policy,auto_level) VALUES(?,?,?)
-ON CONFLICT(key) DO UPDATE SET policy=excluded.policy, auto_level=excluded.auto_level`, o.Key, o.Policy, o.AutoLevel)
+	_, err := s.db.Exec(`INSERT INTO overrides(key,policy,auto_level,track,tag_pattern,release_repo) VALUES(?,?,?,?,?,?)
+ON CONFLICT(key) DO UPDATE SET policy=excluded.policy, auto_level=excluded.auto_level, track=excluded.track,
+  tag_pattern=excluded.tag_pattern, release_repo=excluded.release_repo`,
+		o.Key, o.Policy, o.AutoLevel, o.Track, o.TagPattern, o.ReleaseRepo)
 	return err
 }
 

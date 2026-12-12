@@ -40,8 +40,12 @@ type Target struct {
 	AutoLevel   Level
 	AutoSrc     string
 	Track       string
+	TrackSrc    string
 	TagPattern  *regexp.Regexp
+	PatternSrc  string
 	ReleaseRepo string
+	RepoSrc     string
+	Override    Override // what's saved in the UI (raw)
 
 	State   string // up to date | update available | not checked | skipped | error
 	Reason  string
@@ -170,16 +174,32 @@ func (a *App) resolvePolicy(t *Target) {
 	if l, ok := parseLevel(o.AutoLevel); ok {
 		t.AutoLevel, t.AutoSrc = l, "override"
 	}
-	t.Track = strings.ToLower(t.Labels[LabelTrack])
-	if t.Track != "digest" && t.Track != "tags" {
-		t.Track = "both"
+	t.Override = o
+	t.Track, t.TrackSrc = "both", "default"
+	if tr := strings.ToLower(t.Labels[LabelTrack]); tr == "digest" || tr == "tags" || tr == "both" {
+		t.Track, t.TrackSrc = tr, "label"
 	}
+	if o.Track != "" {
+		t.Track, t.TrackSrc = o.Track, "override"
+	}
+	t.TagPattern, t.PatternSrc = nil, ""
 	if p := t.Labels[LabelTagPattern]; p != "" {
 		if re, err := regexp.Compile(p); err == nil {
-			t.TagPattern = re
+			t.TagPattern, t.PatternSrc = re, "label"
 		}
 	}
-	t.ReleaseRepo = t.Labels[LabelReleaseRepo]
+	if o.TagPattern != "" {
+		if re, err := regexp.Compile(o.TagPattern); err == nil {
+			t.TagPattern, t.PatternSrc = re, "override"
+		}
+	}
+	t.ReleaseRepo, t.RepoSrc = t.Labels[LabelReleaseRepo], ""
+	if t.ReleaseRepo != "" {
+		t.RepoSrc = "label"
+	}
+	if o.ReleaseRepo != "" {
+		t.ReleaseRepo, t.RepoSrc = o.ReleaseRepo, "override"
+	}
 	if t.Self && t.Policy != PolicyIgnore {
 		t.Policy, t.PolicySrc = PolicyNotify, "self"
 	}
@@ -539,7 +559,9 @@ func (a *App) SetAutoFromNow(id int64, by string) error {
 	if err != nil {
 		return err
 	}
-	if err := a.store.SetOverride(Override{Key: u.Key, Policy: string(PolicyAuto), AutoLevel: u.Kind}); err != nil {
+	o := a.store.GetOverride(u.Key)
+	o.Policy, o.AutoLevel = string(PolicyAuto), u.Kind
+	if err := a.store.SetOverride(o); err != nil {
 		return err
 	}
 	a.store.AddEvent(u.Key, "info", fmt.Sprintf("policy set to auto (up to %s) by %s", u.Kind, by))
@@ -551,24 +573,61 @@ func (a *App) SetAutoFromNow(id int64, by string) error {
 	return a.Approve(id, by)
 }
 
-func (a *App) SetPolicy(key, policy, level string) error {
-	if policy != "" {
-		if _, ok := parsePolicy(policy); !ok {
-			return fmt.Errorf("unknown policy %q", policy)
+// SaveSettings validates and stores the UI overrides for key, then re-checks
+// that service in the background so the change shows up right away.
+func (a *App) SaveSettings(o Override, by string) error {
+	o.Policy = strings.ToLower(strings.TrimSpace(o.Policy))
+	o.AutoLevel = strings.ToLower(strings.TrimSpace(o.AutoLevel))
+	o.Track = strings.ToLower(strings.TrimSpace(o.Track))
+	o.TagPattern = strings.TrimSpace(o.TagPattern)
+	o.ReleaseRepo = strings.TrimSpace(o.ReleaseRepo)
+	if o.Key == "" {
+		return errors.New("missing container key")
+	}
+	if o.Policy != "" {
+		if _, ok := parsePolicy(o.Policy); !ok {
+			return fmt.Errorf("unknown policy %q", o.Policy)
 		}
 	}
-	if level != "" {
-		if _, ok := parseLevel(level); !ok {
-			return fmt.Errorf("unknown auto level %q", level)
+	if o.AutoLevel != "" {
+		if _, ok := parseLevel(o.AutoLevel); !ok {
+			return fmt.Errorf("unknown auto level %q", o.AutoLevel)
 		}
 	}
-	if err := a.store.SetOverride(Override{Key: key, Policy: policy, AutoLevel: level}); err != nil {
+	if o.Track != "" && o.Track != "both" && o.Track != "digest" && o.Track != "tags" {
+		return fmt.Errorf("track must be both, digest or tags")
+	}
+	if o.TagPattern != "" {
+		if len(o.TagPattern) > 200 {
+			return errors.New("tag pattern is too long (200 characters max)")
+		}
+		if _, err := regexp.Compile(o.TagPattern); err != nil {
+			return fmt.Errorf("tag pattern is not a valid regex: %v", err)
+		}
+	}
+	if o.ReleaseRepo != "" {
+		if _, _, _, ok := SourceRepo(o.ReleaseRepo); !ok {
+			return errors.New("release repo must be owner/repo (GitHub) or a full https://host/owner/repo URL")
+		}
+	}
+	if err := a.store.SetOverride(o); err != nil {
 		return err
 	}
-	if t := a.target(key); t != nil {
+	desc := "settings reset to labels/defaults"
+	if !o.Empty() {
+		desc = fmt.Sprintf("settings saved: policy=%s auto=%s track=%s pattern=%s release-repo=%s",
+			nz(o.Policy, "-"), nz(o.AutoLevel, "-"), nz(o.Track, "-"), nz(o.TagPattern, "-"), nz(o.ReleaseRepo, "-"))
+	}
+	a.store.AddEvent(o.Key, "info", desc+" by "+by)
+	if t := a.target(o.Key); t != nil {
 		a.mu.Lock()
 		a.resolvePolicy(t)
 		a.mu.Unlock()
 	}
+	go func() {
+		a.opMu.Lock()
+		defer a.opMu.Unlock()
+		a.checkPass(context.Background(), map[string]bool{o.Key: true})
+	}()
 	return nil
 }

@@ -33,20 +33,32 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-document.addEventListener("change", async (e) => {
-  const form = e.target.closest("form.policy");
-  if (!form) return;
+async function saveSettings(form, reset) {
+  const body = { Key: form.dataset.key };
+  for (const f of ["Policy", "AutoLevel", "Track", "TagPattern", "ReleaseRepo"]) {
+    body[f] = reset ? "" : form.elements[f].value.trim();
+  }
   try {
-    await post("/api/policy", {
-      Key: form.dataset.key,
-      Policy: form.elements.policy.value,
-      AutoLevel: form.elements.autolevel.value,
-    });
-    toast("Policy saved for " + form.dataset.key);
-    setTimeout(() => location.reload(), 800);
+    const r = await post("/api/settings", body);
+    toast(r.ok);
+    setTimeout(() => location.reload(), 2500);
   } catch (err) {
     toast(err.message, true);
   }
+}
+
+document.addEventListener("submit", (e) => {
+  const form = e.target.closest("form.settings-form");
+  if (!form) return;
+  e.preventDefault();
+  saveSettings(form, false);
+});
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-reset]");
+  if (!btn) return;
+  const form = btn.closest("form.settings-form");
+  if (form && confirm("Reset " + form.dataset.key + " to its labels/defaults?")) saveSettings(form, true);
 });
 
 // Keep the page fresh while a check or update is running.

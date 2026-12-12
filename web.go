@@ -61,7 +61,7 @@ func (w *Web) Handler() http.Handler {
 	mux.HandleFunc("GET /update/{id}", w.update)
 	mux.HandleFunc("POST /api/check", w.write(w.apiCheck))
 	mux.HandleFunc("POST /api/updates/{id}/{action}", w.write(w.apiUpdate))
-	mux.HandleFunc("POST /api/policy", w.write(w.apiPolicy))
+	mux.HandleFunc("POST /api/settings", w.write(w.apiSettings))
 	return w.auth(secureHeaders(mux))
 }
 
@@ -203,16 +203,19 @@ func (w *Web) apiUpdate(rw http.ResponseWriter, r *http.Request) {
 	jsonOK(rw, map[string]string{"ok": "done"})
 }
 
-func (w *Web) apiPolicy(rw http.ResponseWriter, r *http.Request) {
-	var body struct{ Key, Policy, AutoLevel string }
-	if err := json.NewDecoder(http.MaxBytesReader(rw, r.Body, 4096)).Decode(&body); err != nil || body.Key == "" {
-		jsonErr(rw, http.StatusBadRequest, "need key, policy, autolevel")
+func (w *Web) apiSettings(rw http.ResponseWriter, r *http.Request) {
+	var o Override
+	if err := json.NewDecoder(http.MaxBytesReader(rw, r.Body, 8192)).Decode(&o); err != nil {
+		jsonErr(rw, http.StatusBadRequest, "bad JSON")
 		return
 	}
-	if err := w.app.SetPolicy(body.Key, body.Policy, body.AutoLevel); err != nil {
+	if err := w.app.SaveSettings(o, "web:"+w.app.cfg.UIUser); err != nil {
 		jsonErr(rw, http.StatusBadRequest, err.Error())
 		return
 	}
-	w.app.store.AddEvent(body.Key, "info", "policy override set from web UI: policy="+nz(body.Policy, "(labels)")+" auto="+nz(body.AutoLevel, "(labels)"))
-	jsonOK(rw, map[string]string{"ok": "saved"})
+	msg := "Saved. Re-checking " + o.Key + "…"
+	if o.Empty() {
+		msg = "Reset to labels/defaults. Re-checking " + o.Key + "…"
+	}
+	jsonOK(rw, map[string]string{"ok": msg})
 }
