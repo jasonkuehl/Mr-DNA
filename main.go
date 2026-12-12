@@ -1,0 +1,127 @@
+// Mr-DNA: a self-hosted Docker image updater. Watchtower-style per-host
+// container, plus Discord approve/skip buttons, semver tag tracking, release
+// notes, compose-aware updates and health-checked rollback.
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/robfig/cron/v3"
+)
+
+var version = "dev"
+
+func main() {
+	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
+	log.SetPrefix("mr-dna: ")
+
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		healthcheck()
+		return
+	}
+
+	cfg, err := LoadConfig()
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(cfg.DBPath), 0o750); err != nil {
+		log.Fatalf("data dir: %v", err)
+	}
+	store, err := OpenStore(cfg.DBPath)
+	if err != nil {
+		log.Fatalf("database: %v", err)
+	}
+	reg, err := NewRegistry(cfg.Platform)
+	if err != nil {
+		log.Fatalf("platform: %v", err)
+	}
+	app := &App{
+		cfg: cfg, docker: NewDocker(cfg.DockerSock), reg: reg, store: store,
+		notes: NewNotesFetcher(cfg.GitHubToken), lastErr: map[string]string{}, selfID: detectSelf(),
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	if _, err := app.docker.ListContainers(ctx, false); err != nil {
+		log.Fatalf("can't reach Docker at %s: %v", cfg.DockerSock, err)
+	}
+
+	if cfg.DiscordToken != "" {
+		d, err := NewDiscord(app, cfg.DiscordToken, cfg.DiscordChannel, cfg.HostName)
+		if err != nil {
+			log.Printf("discord disabled: %v", err) // keep running; the web UI still works
+		} else {
+			app.discord = d
+			defer d.Close()
+		}
+	} else {
+		log.Printf("discord not configured (DISCORD_BOT_TOKEN unset): web UI only")
+	}
+
+	sched := cron.New()
+	if _, err := sched.AddFunc(cfg.Schedule, func() { app.Check(ctx, "schedule") }); err != nil {
+		log.Fatalf("MRDNA_SCHEDULE %q: %v", cfg.Schedule, err)
+	}
+	sched.Start()
+	defer sched.Stop()
+
+	web, err := NewWeb(app)
+	if err != nil {
+		log.Fatalf("templates: %v", err)
+	}
+	srv := &http.Server{Addr: cfg.Listen, Handler: web.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		log.Printf("Mr-DNA %s on host %q: web UI %s, schedule %q, default policy %s (auto ≤ %s)",
+			version, cfg.HostName, cfg.Listen, cfg.Schedule, cfg.DefaultPolicy, cfg.DefaultAuto)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("http: %v", err)
+		}
+	}()
+
+	if cfg.CheckOnStart {
+		go func() {
+			select {
+			case <-time.After(10 * time.Second):
+				app.Check(ctx, "startup")
+			case <-ctx.Done():
+			}
+		}()
+	} else {
+		// Still populate the container list for the UI.
+		go func() {
+			if t, err := app.Discover(ctx); err == nil {
+				app.mu.Lock()
+				app.targets = t
+				app.mu.Unlock()
+			}
+		}()
+	}
+
+	<-ctx.Done()
+	log.Printf("shutting down")
+	shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shutCtx)
+}
+
+// healthcheck is used by the image's HEALTHCHECK (no curl/wget needed).
+func healthcheck() {
+	addr := env("MRDNA_LISTEN", ":8080")
+	if addr[0] == ':' {
+		addr = "127.0.0.1" + addr
+	}
+	c := http.Client{Timeout: 3 * time.Second}
+	resp, err := c.Get("http://" + addr + "/healthz")
+	if err != nil || resp.StatusCode != 200 {
+		os.Exit(1)
+	}
+}

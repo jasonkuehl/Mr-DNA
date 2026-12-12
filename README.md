@@ -1,0 +1,171 @@
+<p align="center"><img src="web/logo.svg" width="120" alt="Mr-DNA mascot"></p>
+
+# Mr-DNA
+
+A self-hosted Docker image updater for the homelab, built to replace the unmaintained Watchtower.
+Run one container per Docker host. It finds new image versions, posts them to Discord with
+**Approve / Skip / Notes** buttons, applies updates through `docker compose` (or recreates plain
+containers the way Watchtower did), waits for the new container to be healthy, and **rolls back**
+if it isn't.
+
+| | |
+|---|---|
+| **Finds** | rebuilt images under the same tag (digest), **and** newer version tags (`1.26.1` → `1.26.3` patch / `1.27.0` minor / `2.0.0` major) |
+| **Asks** | Discord bot message per update: Approve · Skip version · Approve + auto from now · Notes |
+| **Explains** | release notes from GitHub / Gitea releases, covering every release between your version and the new one |
+| **Applies** | compose services: edits the `image:` tag in your compose file, then `pull` + `up -d`. Plain containers: recreated with the same config |
+| **Protects** | health-gated: on failure it restores the old version and alerts Discord with the last 20 log lines |
+| **Shows** | LAN web UI per host: containers, open updates, policy overrides, history, log |
+
+## Quick start (one host)
+
+```bash
+git clone ssh://git@git.yolo.fail:2222/invader/Mr-DNA.git && cd Mr-DNA
+cp .env.example .env        # set MRDNA_HOST_NAME, MRDNA_UI_PASSWORD, Discord values
+$EDITOR docker-compose.yml  # mount your compose stacks at the same path (see below)
+docker compose up -d        # UI on :8120
+```
+
+Repeat on every Docker host with a different `MRDNA_HOST_NAME`. All hosts share the same Discord
+bot token and channel.
+
+### Volumes that matter
+
+* **Docker socket**: `/var/run/docker.sock`. On rootless hosts (docker-runner, UID 3010) use
+  `/run/user/3010/docker.sock:/var/run/docker.sock` and add `user: "3010:3010"`.
+* **Compose stacks at the same path as on the host.** Compose labels record host paths, and
+  `docker compose` resolves bind mounts relative to them, so mount the parent folder 1:1
+  (`/mnt/data:/mnt/data`, `/home/invader:/home/invader`). If you don't, Mr-DNA tells you which
+  folder to mount when you approve.
+* **Private registries** (optional): `~/.docker/config.json:/root/.docker/config.json:ro`
+  after `docker login git.yolo.fail`.
+
+## Policies
+
+Each container's policy comes from three places. Later ones win:
+**`.env` default → container labels → web UI override.**
+
+| Policy | Behaviour |
+|---|---|
+| `approve` (default) | Posts every update to Discord and waits for a click |
+| `auto` | Applies updates up to `auto-level` by itself, and still asks about bigger ones |
+| `notify` | Tells you, never applies (Mr-DNA uses this for its own container) |
+| `ignore` | Not checked |
+
+Auto levels, smallest to largest: `digest` (same tag, rebuilt) < `patch` < `minor` < `major`.
+
+```yaml
+services:
+  grafana:
+    image: grafana/grafana:11.3.0
+    labels:
+      mrdna.policy: auto
+      mrdna.auto-level: minor           # 11.3.0 → 11.4.x happens by itself; 12.0 asks first
+  postgres:
+    image: postgres:16.4
+    labels:
+      mrdna.policy: approve
+      mrdna.tag-pattern: '^16\.'        # never offer 17.x
+  whoami:
+    image: traefik/whoami:latest
+    labels:
+      mrdna.track: digest               # only "same tag, new build"
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:4.0.11
+    labels:
+      mrdna.release-repo: Sonarr/Sonarr # notes from the app, not the docker packaging repo
+```
+
+| Label | Values |
+|---|---|
+| `mrdna.enable` | `false` excludes a container. With `MRDNA_LABEL_ENABLE=true`, only `true` ones are watched |
+| `mrdna.policy` | `auto` · `approve` · `notify` · `ignore` |
+| `mrdna.auto-level` | `digest` · `patch` · `minor` · `major` |
+| `mrdna.track` | `both` (default) · `digest` · `tags` |
+| `mrdna.tag-pattern` | regex that candidate tags must match |
+| `mrdna.release-repo` | `owner/repo` (GitHub) or a full URL (GitHub/Gitea) |
+
+### How versions are compared
+
+A new tag only counts if it has the same **shape** as the running one: same prefix, same number of
+numeric parts, and the same suffix. So `1.27.0-alpine` only moves to `x.y.z-alpine`, `v2.3` only
+to `vX.Y`, and linuxserver `4.2.1-ls45` moves through `-lsNN` builds. `latest`, `stable` and
+similar tags have no version, so they're tracked by digest only. For a **major** jump, the newest
+same-major release is offered alongside it, so you can pick the safe one.
+
+## Discord setup (once, ~5 minutes)
+
+1. <https://discord.com/developers/applications> → **New Application** → name it `Mr-DNA` (upload `web/logo.svg` as a PNG for the avatar).
+2. **Bot** → **Reset Token** → copy it into `DISCORD_BOT_TOKEN` on every host. Leave all *Privileged Gateway Intents* off; none are needed.
+3. **OAuth2 → URL Generator** → scope `bot`, permissions **View Channel, Send Messages, Embed Links, Read Message History** → open the URL → add the bot to your server.
+4. Discord **Settings → Advanced → Developer Mode** on, then right-click the channel → **Copy Channel ID** → `DISCORD_CHANNEL_ID`.
+5. Optional: right-click yourself → **Copy User ID** → `DISCORD_ALLOWED_USERS` so only you can approve.
+
+The bot connects **outbound** over Discord's gateway, so nothing is exposed to the internet. Every
+host receives every button click; the host name inside each button's ID decides which host acts.
+
+## Updates and rollback in detail
+
+**Compose service, tag bump:** finds the literal `image: <old>` line in the project's compose
+files (quotes and comments kept), writes the new tag, runs `docker compose pull` + `up -d --no-deps`
+for every service in the project using that image, then waits for health. **Rollback** restores
+the original file bytes and runs `up -d --pull never`.
+*Images set through variables (`image: app:${TAG}`) are refused with a clear message; edit those by hand.*
+The edit shows up as an uncommitted change if your compose folder is a git repo.
+
+**Compose service, digest update:** `pull` + `up -d`. Rollback re-tags the old image ID and runs `up -d --pull never`.
+
+**Plain container:** pulls the image, stops the old container and parks it as `<name>-mrdna-old`,
+then creates the new one with the same config, networks, ports and volumes. Settings that only came
+from the old image (its Env, Cmd, labels…) are dropped so the new image's defaults apply. On success
+the parked container is removed. On failure the new one is removed and the old one renamed back and started.
+
+**Healthy means:** the container's healthcheck reports `healthy` within `MRDNA_HEALTH_TIMEOUT`
+(default 3 min), or, if there's no healthcheck, the container stays running with no restarts for
+`MRDNA_STABLE_FOR` (default 20 s).
+
+> **Rollback restores images, not data.** If the new version migrates a volume (a newer DB file
+> format, for example) and then fails, the old version may not start on the migrated data. Mr-DNA
+> reports this as *ROLLBACK ALSO FAILED* with logs. Back up stateful volumes before approving
+> major updates. (The e2e test hit exactly this: redis 7.4 → 7.2.)
+
+## Web UI
+
+`http://<host>:8120`. Without `MRDNA_UI_PASSWORD` it's **read-only**, and the Discord buttons
+still work. With it set, the whole UI needs basic auth and gets Approve / Retry / Skip buttons,
+"Check now", and per-container policy overrides. The `/update/<id>` page shows the full release notes.
+
+## Settings
+
+All settings live in [.env.example](.env.example). The main ones:
+
+| Variable | Default | |
+|---|---|---|
+| `MRDNA_HOST_NAME` | hostname | unique per host, shown in Discord |
+| `MRDNA_SCHEDULE` | `0 4 * * *` | cron; set `TZ` |
+| `MRDNA_DEFAULT_POLICY` | `approve` | |
+| `MRDNA_DEFAULT_AUTO_LEVEL` | `patch` | for `auto` without a label |
+| `MRDNA_HEALTH_TIMEOUT` / `MRDNA_STABLE_FOR` | `3m` / `20s` | |
+| `MRDNA_CLEANUP` | `false` | delete the old image after a healthy update |
+| `DISCORD_BOT_TOKEN` / `DISCORD_CHANNEL_ID` | – | both or neither |
+| `DISCORD_MENTION` | – | e.g. `<@id>` or `@here`, prepended to failures |
+| `DISCORD_ALLOWED_USERS` | anyone | comma-separated user IDs |
+| `GITHUB_TOKEN` | – | raises the release-notes API limit from 60 to 5000/h; needs no scopes |
+| `MRDNA_UI_PASSWORD` | – | blank = read-only UI |
+| `MRDNA_PUBLIC_URL` | – | links from Discord to `/update/<id>` |
+
+## Development
+
+```bash
+go test ./...                       # version matching, compose rewrite, source parsing
+docker build -t mr-dna:dev .        # vet + tests run inside the build too
+tests/smoke.sh mr-dna:dev           # what CI runs against the built image
+```
+
+There is no Docker SDK dependency: `docker.go` talks to the Engine API (v1.44, Docker 25+) over the
+socket. The other modules are go-containerregistry (registry), discordgo, robfig/cron, and
+modernc sqlite (pure Go, so `CGO_ENABLED=0`).
+CI (`.gitea/workflows/ci.yml`, homelab-runner) runs hadolint → build → smoke test, then pushes
+`git.yolo.fail/invader/mr-dna:latest` + `:<sha>` on `main`.
+
+The mascot is an original design: a smiling double helix with a wrench, standing on a shipping container.

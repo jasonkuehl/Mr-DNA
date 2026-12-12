@@ -1,0 +1,96 @@
+# CI for Mr-DNA: lint -> docker build -> smoke-test the built image -> push.
+#
+# Runs on homelab-runner (label ubuntu-latest): the only runner whose job
+# containers get a Docker socket, which the build and smoke test need. The
+# ext/storage/fleet runners on the git host deliberately have no Docker.
+#
+# Pushes git.yolo.fail/invader/mr-dna:latest and :<sha> on pushes to main.
+# Needs the user-level Actions secret REGISTRY_TOKEN (package-only personal
+# access token): Gitea 1.27's registry rejects the job token.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: git.yolo.fail
+  IMAGE: git.yolo.fail/invader/mr-dna
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: https://git.yolo.fail/actions/checkout@v7
+
+      - name: Check Docker access
+        run: docker version --format 'docker server {{.Server.Version}}'
+
+      - name: Lint Dockerfile (hadolint)
+        run: docker run --rm -i hadolint/hadolint:v2.12.0 hadolint --failure-threshold error - < Dockerfile
+
+      - name: Lint shell scripts (shellcheck)
+        run: |
+          for f in $(git ls-files '*.sh'); do
+            echo "shellcheck $f"
+            docker run --rm -i koalaman/shellcheck:v0.10.0 -s bash -e SC1091 - < "$f"
+          done
+
+      # go vet + go test run inside the Dockerfile's build stage (no Go toolchain needed here).
+
+      - name: Build image
+        run: |
+          echo "TAG=ci-${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+          docker build --pull --build-arg VERSION="${GITHUB_SHA::12}" -t "$IMAGE:ci-${GITHUB_SHA::12}" .
+
+      - name: Smoke test the image
+        run: tests/smoke.sh "$IMAGE:$TAG"
+
+      - name: Push to Gitea registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          REGISTRY_USER: ${{ github.repository_owner }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          if [ -z "$REGISTRY_TOKEN" ]; then
+            echo "::error::the REGISTRY_TOKEN Actions secret is not set"; exit 1
+          fi
+          echo "$REGISTRY_TOKEN" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
+          short=${GITHUB_SHA::12}
+          docker tag "$IMAGE:$TAG" "$IMAGE:$short"
+          docker tag "$IMAGE:$TAG" "$IMAGE:latest"
+          docker push "$IMAGE:$short"
+          docker push "$IMAGE:latest"
+
+      # Gitea doesn't link container images to their repository by itself, so link this one and it
+      # shows under the repo's Packages tab. 201 = linked now, 400 = already linked (both fine).
+      - name: Link image to this repository
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          name="${IMAGE##*/}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: token $TOKEN" \
+            "${{ github.api_url }}/packages/${{ github.repository_owner }}/container/$name/-/link/$repo")
+          case "$code" in
+            201) echo "Linked $name to $repo" ;;
+            400) echo "$name is already linked" ;;
+            *)   echo "::error::Linking $name to $repo failed (HTTP $code)"; exit 1 ;;
+          esac
+
+      # The daemon is the runner host's, shared by every job: don't leave
+      # per-commit images or registry credentials behind on it.
+      - name: Clean up
+        if: always()
+        run: |
+          docker logout "$REGISTRY" >/dev/null 2>&1 || true
+          docker image rm -f "$IMAGE:$TAG" "$IMAGE:${GITHUB_SHA::12}" >/dev/null 2>&1 || true

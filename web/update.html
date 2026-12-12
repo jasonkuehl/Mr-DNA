@@ -1,0 +1,26 @@
+{{define "update.html"}}{{template "head" .}}
+<p><a href="/">← all containers</a></p>
+<section class="card">
+  <h1>{{template "kind" .U.Kind}} {{.U.Key}}: {{.U.Label}}</h1>
+  <dl class="meta">
+    <dt>Status</dt><dd><span class="pill p-{{slug .U.Status}}">{{status .U.Status}}</span>{{if .U.By}} by {{.U.By}}{{end}} · {{ago .U.UpdatedAt}}</dd>
+    <dt>Image</dt><dd><code>{{.U.Image}}</code></dd>
+    {{if .U.FromDigest}}<dt>Current digest</dt><dd><code>{{short .U.FromDigest}}</code></dd>{{end}}
+    {{if .U.ToDigest}}<dt>New digest</dt><dd><code>{{short .U.ToDigest}}</code></dd>{{end}}
+    {{if .T}}<dt>Policy</dt><dd>{{.T.Policy}} ({{.T.PolicySrc}}){{if .T.Compose}} · compose project <b>{{.T.Compose.Project}}</b>{{end}}</dd>{{end}}
+    {{if .U.Detail}}<dt>Detail</dt><dd class="detail">{{.U.Detail}}</dd>{{end}}
+    {{if .U.NotesURL}}<dt>Source</dt><dd><a href="{{.U.NotesURL}}" rel="noopener noreferrer" target="_blank">{{.U.NotesURL}}</a></dd>{{end}}
+  </dl>
+  {{if or (eq .U.Status "pending") (eq .U.Status "failed") (eq .U.Status "rolled_back")}}
+  <div class="btns">
+    <button class="btn go" data-post="/api/updates/{{.U.ID}}/approve" {{if .ReadOnly}}disabled{{end}}>{{if eq .U.Status "pending"}}Approve update{{else}}Retry update{{end}}</button>
+    {{if ne .U.Kind "major"}}<button class="btn" data-post="/api/updates/{{.U.ID}}/auto" {{if .ReadOnly}}disabled{{end}}>Approve + auto ≤ {{.U.Kind}} from now</button>{{end}}
+    <button class="btn" data-post="/api/updates/{{.U.ID}}/skip" {{if .ReadOnly}}disabled{{end}}>Skip this version</button>
+  </div>
+  {{end}}
+</section>
+<section class="card">
+  <h2>Release notes</h2>
+  {{if .U.Notes}}<pre class="notes">{{.U.Notes}}</pre>{{else}}<p class="muted">No release notes found. Add a <code>mrdna.release-repo=owner/repo</code> label to point Mr-DNA at the project.</p>{{end}}
+</section>
+{{template "foot" .}}{{end}}

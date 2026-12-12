@@ -1,0 +1,452 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"reflect"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// runApply performs an already-claimed update and records/announces the result.
+// Caller holds opMu.
+func (a *App) runApply(ctx context.Context, u *Update, by string) bool {
+	log.Printf("applying %s: %s (by %s)", u.Key, u.Label(), by)
+	status, detail := "applied", ""
+	logs, err := a.apply(ctx, u)
+	if err != nil {
+		var rb *rolledBack
+		switch {
+		case errors.As(err, &rb):
+			status = "rolled_back"
+		default:
+			status = "failed"
+		}
+		detail = err.Error()
+	}
+	_ = a.store.SetStatus(u.ID, status, detail, by)
+	u.Status, u.Detail, u.By = status, detail, by
+	lvl := map[string]string{"applied": "ok", "rolled_back": "warn", "failed": "error"}[status]
+	a.store.AddEvent(u.Key, lvl, fmt.Sprintf("%s: %s %s", u.Label(), strings.ReplaceAll(status, "_", " "), detail))
+	log.Printf("%s %s: %s %s", u.Key, u.Label(), status, detail)
+	a.notifyResult(u, logs)
+	return status == "applied"
+}
+
+// rolledBack wraps an update failure after which the old version was restored.
+type rolledBack struct {
+	cause    error
+	rollback error // nil = rollback healthy
+}
+
+func (r *rolledBack) Error() string {
+	if r.rollback != nil {
+		return fmt.Sprintf("%v; ROLLBACK ALSO FAILED: %v. The old image is back but the service isn't healthy: "+
+			"the new version probably migrated data in a volume (e.g. a newer DB file format). Restore that volume from backup, "+
+			"or re-approve the new version once its problem is fixed.", r.cause, r.rollback)
+	}
+	return fmt.Sprintf("%v; rolled back to the previous version", r.cause)
+}
+
+// apply returns the failed container's log tail (for the alert) and an error.
+func (a *App) apply(ctx context.Context, u *Update) (string, error) {
+	// Re-discover: the container may have changed since the check.
+	targets, err := a.Discover(ctx)
+	if err != nil {
+		return "", err
+	}
+	var t *Target
+	for _, x := range targets {
+		if x.Key == u.Key {
+			t = x
+		}
+	}
+	if t == nil {
+		return "", fmt.Errorf("%s is not running any more", u.Key)
+	}
+	if t.Self {
+		return "", errors.New("Mr-DNA can't replace its own container; run `docker compose pull && docker compose up -d` for it")
+	}
+	if t.Image != u.Image {
+		return "", fmt.Errorf("container now runs %s (was %s when checked); re-check first", t.Image, u.Image)
+	}
+	ref, err := ParseImageRef(t.Image)
+	if err != nil {
+		return "", err
+	}
+	if t.Compose != nil {
+		return a.applyCompose(ctx, t, ref, u)
+	}
+	return a.applyRecreate(ctx, t, ref, u)
+}
+
+// ---------------- compose ----------------
+
+func (a *App) compose(ctx context.Context, ci *ComposeInfo, args ...string) (string, error) {
+	base := []string{"compose", "-p", ci.Project}
+	if ci.WorkingDir != "" {
+		base = append(base, "--project-directory", ci.WorkingDir)
+	}
+	for _, f := range ci.ConfigFiles {
+		base = append(base, "-f", f)
+	}
+	for _, f := range ci.EnvFiles {
+		base = append(base, "--env-file", f)
+	}
+	cmd := exec.CommandContext(ctx, "docker", append(base, args...)...)
+	cmd.Env = append(os.Environ(), "DOCKER_HOST=unix://"+a.cfg.DockerSock)
+	if ci.WorkingDir != "" {
+		cmd.Dir = ci.WorkingDir
+	}
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	s := strings.TrimSpace(out.String())
+	if err != nil {
+		return s, fmt.Errorf("docker compose %s: %v: %s", strings.Join(args, " "), err, truncate(lastLines(s, 8), 800))
+	}
+	return s, nil
+}
+
+func lastLines(s string, n int) string {
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}
+
+// serviceContainers returns running containers of project whose service is in services.
+func (a *App) serviceContainers(ctx context.Context, project string, services []string) ([]string, error) {
+	list, err := a.docker.ListContainers(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	want := map[string]bool{}
+	for _, s := range services {
+		want[s] = true
+	}
+	var ids []string
+	for _, c := range list {
+		if c.Labels["com.docker.compose.project"] == project && want[c.Labels["com.docker.compose.service"]] {
+			ids = append(ids, c.ID)
+		}
+	}
+	return ids, nil
+}
+
+func (a *App) waitAll(ctx context.Context, ids []string) (string, error) {
+	for _, id := range ids {
+		if err := a.docker.WaitHealthy(ctx, id, a.cfg.HealthTimeout, a.cfg.StableFor); err != nil {
+			tty := false
+			if c, e := a.docker.InspectContainer(ctx, id); e == nil {
+				tty = c.Config.Tty
+			}
+			return a.docker.Logs(ctx, id, 30, tty), err
+		}
+	}
+	return "", nil
+}
+
+func (a *App) applyCompose(ctx context.Context, t *Target, ref ImageRef, u *Update) (string, error) {
+	ci := t.Compose
+	for _, f := range ci.ConfigFiles {
+		if _, err := os.Stat(f); err != nil {
+			return "", fmt.Errorf("compose file %s isn't visible inside Mr-DNA: bind-mount %s at the same path (%v)", f, ci.WorkingDir, err)
+		}
+	}
+	// Every service in the project running this exact image moves together.
+	services := []string{ci.Service}
+	if list, err := a.docker.ListContainers(ctx, false); err == nil {
+		for _, c := range list {
+			if c.Labels["com.docker.compose.project"] == ci.Project && c.Image == t.Image {
+				if s := c.Labels["com.docker.compose.service"]; s != "" && !contains(services, s) {
+					services = append(services, s)
+				}
+			}
+		}
+	}
+	sort.Strings(services)
+
+	oldImageID := t.ImageID
+	backups := map[string][]byte{}
+	restoreFiles := func() error {
+		var errs []string
+		for f, b := range backups {
+			if err := os.WriteFile(f, b, 0); err != nil {
+				errs = append(errs, err.Error())
+			}
+		}
+		if len(errs) > 0 {
+			return errors.New(strings.Join(errs, "; "))
+		}
+		return nil
+	}
+
+	if u.Kind != "digest" {
+		newImage := ref.WithTag(u.ToTag)
+		n, err := rewriteComposeImage(ci.ConfigFiles, t.Image, newImage, backups)
+		if err != nil {
+			_ = restoreFiles()
+			return "", err
+		}
+		if n == 0 {
+			return "", fmt.Errorf("no literal `image: %s` line in %s (set via a variable?): update it by hand, or put the tag in the compose file", t.Image, strings.Join(ci.ConfigFiles, ", "))
+		}
+	}
+
+	upArgs := append([]string{"up", "-d", "--no-deps"}, services...)
+	_, err := a.compose(ctx, ci, append([]string{"pull"}, services...)...)
+	if err == nil {
+		_, err = a.compose(ctx, ci, upArgs...)
+	}
+	var logs string
+	if err == nil {
+		ids, lerr := a.serviceContainers(ctx, ci.Project, services)
+		if lerr != nil {
+			err = lerr
+		} else {
+			logs, err = a.waitAll(ctx, ids)
+		}
+	}
+	if err == nil {
+		if a.cfg.Cleanup && oldImageID != "" {
+			_ = a.docker.RemoveImage(ctx, oldImageID) // fails harmlessly if still used
+		}
+		return "", nil
+	}
+
+	// ---- rollback ----
+	log.Printf("%s: update failed (%v), rolling back", t.Key, err)
+	var rbErr error
+	if u.Kind == "digest" {
+		rbErr = a.docker.TagImage(ctx, oldImageID, ref.RepoForPull(), ref.Ref.TagStr())
+	} else {
+		rbErr = restoreFiles()
+	}
+	if rbErr == nil {
+		_, rbErr = a.compose(ctx, ci, append([]string{"up", "-d", "--no-deps", "--pull", "never"}, services...)...)
+	}
+	if rbErr == nil {
+		if ids, e := a.serviceContainers(ctx, ci.Project, services); e == nil {
+			_, rbErr = a.waitAll(ctx, ids)
+		}
+	}
+	return logs, &rolledBack{cause: err, rollback: rbErr}
+}
+
+func contains(xs []string, s string) bool {
+	for _, x := range xs {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// rewriteComposeImage replaces `image: old` with `image: new` (keeping quotes
+// and comments) in every file, saving originals in backups.
+func rewriteComposeImage(files []string, oldImg, newImg string, backups map[string][]byte) (int, error) {
+	re := regexp.MustCompile(`(?m)^(\s*(?:-\s+)?image:\s*["']?)` + regexp.QuoteMeta(oldImg) + `(["']?\s*(?:#.*)?)$`)
+	total := 0
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return total, err
+		}
+		n := len(re.FindAllIndex(b, -1))
+		if n == 0 {
+			continue
+		}
+		nb := re.ReplaceAll(b, []byte("${1}"+strings.ReplaceAll(newImg, "$", "$$")+"${2}"))
+		backups[f] = b
+		// WriteFile on an existing file keeps its mode and owner.
+		if err := os.WriteFile(f, nb, 0); err != nil {
+			return total, fmt.Errorf("writing %s: %w", f, err)
+		}
+		total += n
+	}
+	return total, nil
+}
+
+// ---------------- plain containers (Watchtower-style recreate) ----------------
+
+func (a *App) applyRecreate(ctx context.Context, t *Target, ref ImageRef, u *Update) (string, error) {
+	newImage := t.Image
+	newTag := ref.Ref.TagStr()
+	if u.Kind != "digest" {
+		newImage, newTag = ref.WithTag(u.ToTag), u.ToTag
+	}
+	if err := a.docker.PullImage(ctx, ref.RepoForPull(), newTag, a.reg.Auth(ref.Ref.Context())); err != nil {
+		return "", err
+	}
+	old, err := a.docker.InspectContainer(ctx, t.ContainerID)
+	if err != nil {
+		return "", err
+	}
+	oldImg, err := a.docker.InspectImage(ctx, old.Image)
+	if err != nil {
+		return "", err
+	}
+	body, err := recreateBody(old, oldImg, newImage)
+	if err != nil {
+		return "", err
+	}
+
+	name := short(old.Name)
+	parked := name + "-mrdna-old"
+	if err := a.docker.StopContainer(ctx, old.ID); err != nil {
+		return "", fmt.Errorf("stopping old container: %w", err)
+	}
+	restoreOld := func() error {
+		if err := a.docker.RenameContainer(ctx, old.ID, name); err != nil {
+			return err
+		}
+		if err := a.docker.StartContainer(ctx, old.ID); err != nil {
+			return err
+		}
+		return a.docker.WaitHealthy(ctx, old.ID, a.cfg.HealthTimeout, a.cfg.StableFor)
+	}
+	if err := a.docker.RenameContainer(ctx, old.ID, parked); err != nil {
+		_ = a.docker.StartContainer(ctx, old.ID)
+		return "", fmt.Errorf("renaming old container: %w", err)
+	}
+	newID, err := a.docker.CreateContainer(ctx, name, body)
+	if err == nil {
+		err = a.docker.StartContainer(ctx, newID)
+	}
+	var logs string
+	if err == nil {
+		if err = a.docker.WaitHealthy(ctx, newID, a.cfg.HealthTimeout, a.cfg.StableFor); err != nil {
+			logs = a.docker.Logs(ctx, newID, 30, old.Config.Tty)
+		}
+	}
+	if err == nil {
+		_ = a.docker.RemoveContainer(ctx, old.ID, false)
+		if a.cfg.Cleanup {
+			_ = a.docker.RemoveImage(ctx, old.Image)
+		}
+		return "", nil
+	}
+
+	log.Printf("%s: update failed (%v), rolling back", t.Key, err)
+	if newID != "" {
+		_ = a.docker.RemoveContainer(ctx, newID, true)
+	}
+	return logs, &rolledBack{cause: err, rollback: restoreOld()}
+}
+
+// recreateBody builds a container-create request from an existing container,
+// dropping settings that were only inherited from the old image (so the new
+// image's own Env/Cmd/labels/etc. take effect), like Watchtower does.
+func recreateBody(old *ContainerJSON, oldImg *ImageJSON, newImage string) (map[string]any, error) {
+	var full, imgFull map[string]any
+	if err := json.Unmarshal(old.raw, &full); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(oldImg.raw, &imgFull); err != nil {
+		return nil, err
+	}
+	cfg, _ := full["Config"].(map[string]any)
+	if cfg == nil {
+		return nil, errors.New("container has no Config")
+	}
+	imgCfg, _ := imgFull["Config"].(map[string]any)
+	if imgCfg == nil {
+		imgCfg = map[string]any{}
+	}
+
+	body := map[string]any{}
+	for k, v := range cfg {
+		body[k] = v
+	}
+	body["Image"] = newImage
+
+	if h, _ := body["Hostname"].(string); h != "" && strings.HasPrefix(old.ID, h) {
+		delete(body, "Hostname")
+	}
+	// Env: drop entries baked into the old image.
+	if env, ok := body["Env"].([]any); ok {
+		imgEnv := map[string]bool{}
+		if ie, ok := imgCfg["Env"].([]any); ok {
+			for _, e := range ie {
+				imgEnv[fmt.Sprint(e)] = true
+			}
+		}
+		var keep []any
+		for _, e := range env {
+			if !imgEnv[fmt.Sprint(e)] {
+				keep = append(keep, e)
+			}
+		}
+		body["Env"] = keep
+	}
+	// Labels: drop ones the old image set.
+	if lb, ok := body["Labels"].(map[string]any); ok {
+		il, _ := imgCfg["Labels"].(map[string]any)
+		nl := map[string]any{}
+		for k, v := range lb {
+			if iv, ok := il[k]; !ok || !reflect.DeepEqual(iv, v) {
+				nl[k] = v
+			}
+		}
+		body["Labels"] = nl
+	}
+	for _, k := range []string{"Cmd", "Entrypoint", "WorkingDir", "User", "Healthcheck", "StopSignal", "Shell", "OnBuild"} {
+		if v, ok := body[k]; ok && reflect.DeepEqual(v, imgCfg[k]) {
+			delete(body, k)
+		}
+	}
+	for _, k := range []string{"ExposedPorts", "Volumes"} {
+		m, _ := body[k].(map[string]any)
+		im, _ := imgCfg[k].(map[string]any)
+		if m == nil {
+			continue
+		}
+		nm := map[string]any{}
+		for p, v := range m {
+			if _, inImg := im[p]; !inImg {
+				nm[p] = v
+			}
+		}
+		body[k] = nm
+	}
+
+	body["HostConfig"] = full["HostConfig"]
+
+	mode := old.HostConfig.NetworkMode
+	if mode != "host" && mode != "none" && !strings.HasPrefix(mode, "container:") {
+		ns, _ := full["NetworkSettings"].(map[string]any)
+		nets, _ := ns["Networks"].(map[string]any)
+		eps := map[string]any{}
+		for netName, raw := range nets {
+			ep, _ := raw.(map[string]any)
+			n := map[string]any{}
+			for _, k := range []string{"IPAMConfig", "Links", "DriverOpts", "MacAddress"} {
+				if v, ok := ep[k]; ok && v != nil && v != "" {
+					n[k] = v
+				}
+			}
+			if al, ok := ep["Aliases"].([]any); ok {
+				var keep []any
+				for _, x := range al {
+					s := fmt.Sprint(x)
+					if !strings.HasPrefix(old.ID, s) { // engine re-adds the short ID itself
+						keep = append(keep, x)
+					}
+				}
+				n["Aliases"] = keep
+			}
+			eps[netName] = n
+		}
+		body["NetworkingConfig"] = map[string]any{"EndpointsConfig": eps}
+	}
+	return body, nil
+}

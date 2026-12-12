@@ -1,0 +1,116 @@
+{{define "head"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mr-DNA · {{.Host}}</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a href="/" class="brand"><img src="/logo.svg" alt="" width="52" height="52"><span><b>Mr-DNA</b><small>image sequencer · {{.Host}}</small></span></a>
+  {{if .ReadOnly}}<span class="ro" title="Set MRDNA_UI_PASSWORD to enable buttons here">read-only UI</span>{{end}}
+</header>
+<main>
+{{end}}
+
+{{define "foot"}}
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+</body></html>
+{{end}}
+
+{{define "kind"}}<span class="kind k-{{.}}">{{.}}</span>{{end}}
+
+{{define "index.html"}}{{template "head" .}}
+<section class="bar">
+  <div class="stats">
+    <div><b>{{len .Rows}}</b><span>tracked</span></div>
+    <div class="{{if .Pending}}hot{{end}}"><b>{{.Pending}}</b><span>open updates</span></div>
+    <div><b>{{index .Counts "error"}}</b><span>check errors</span></div>
+    <div><b>{{ago .LastCheck}}</b><span>last check · cron <code>{{.Schedule}}</code></span></div>
+  </div>
+  <div class="actions">
+    {{if not .Discord}}<span class="muted">Discord off</span>{{end}}
+    <button class="btn" data-post="/api/check" {{if or .ReadOnly .Checking}}disabled{{end}}>{{if .Checking}}Checking…{{else}}Check now{{end}}</button>
+  </div>
+</section>
+
+<section>
+<h2>Containers</h2>
+<table class="grid">
+<thead><tr><th>Service</th><th>Image</th><th>Status</th><th>Policy</th><th>Open updates</th></tr></thead>
+<tbody>
+{{range .Rows}}
+<tr class="st-{{slug .State}}">
+  <td><b>{{.Key}}</b>{{if .Compose}}<div class="muted small">compose · {{.Compose.WorkingDir}}</div>{{else}}<div class="muted small">container</div>{{end}}</td>
+  <td><code>{{.Image}}</code></td>
+  <td><span class="pill p-{{slug .State}}">{{.State}}</span>{{if .Reason}}<div class="muted small">{{.Reason}}</div>{{end}}</td>
+  <td>
+    <form class="policy" data-key="{{.Key}}">
+      <select name="policy" {{if $.ReadOnly}}disabled{{end}} aria-label="Policy for {{.Key}}">
+        <option value="">labels/default</option>
+        {{$p := printf "%s" .Policy}}
+        <option value="auto" {{if and (eq .PolicySrc "override") (eq $p "auto")}}selected{{end}}>auto</option>
+        <option value="approve" {{if and (eq .PolicySrc "override") (eq $p "approve")}}selected{{end}}>approve</option>
+        <option value="notify" {{if and (eq .PolicySrc "override") (eq $p "notify")}}selected{{end}}>notify</option>
+        <option value="ignore" {{if and (eq .PolicySrc "override") (eq $p "ignore")}}selected{{end}}>ignore</option>
+      </select>
+      <select name="autolevel" {{if $.ReadOnly}}disabled{{end}} aria-label="Auto-update level for {{.Key}}">
+        <option value="">labels/default</option>
+        {{$l := .AutoLevel.String}}
+        <option value="digest" {{if and (eq .AutoSrc "override") (eq $l "digest")}}selected{{end}}>≤ digest</option>
+        <option value="patch" {{if and (eq .AutoSrc "override") (eq $l "patch")}}selected{{end}}>≤ patch</option>
+        <option value="minor" {{if and (eq .AutoSrc "override") (eq $l "minor")}}selected{{end}}>≤ minor</option>
+        <option value="major" {{if and (eq .AutoSrc "override") (eq $l "major")}}selected{{end}}>≤ major</option>
+      </select>
+      <div class="muted small">now: <b>{{.Policy}}</b>{{if eq $p "auto"}} ≤ {{$l}}{{end}} <i>({{.PolicySrc}})</i></div>
+    </form>
+  </td>
+  <td>
+    {{range .Open}}
+    <div class="open">
+      {{template "kind" .Kind}} <a href="/update/{{.ID}}">{{.Label}}</a> <span class="pill p-{{slug .Status}}">{{status .Status}}</span>
+      {{if or (eq .Status "pending") (eq .Status "failed") (eq .Status "rolled_back")}}
+      <span class="btns">
+        <button class="btn sm go" data-post="/api/updates/{{.ID}}/approve" {{if $.ReadOnly}}disabled{{end}}>{{if eq .Status "pending"}}Approve{{else}}Retry{{end}}</button>
+        <button class="btn sm" data-post="/api/updates/{{.ID}}/skip" {{if $.ReadOnly}}disabled{{end}}>Skip</button>
+      </span>
+      {{else if eq .Status "notify"}}
+      <span class="btns"><button class="btn sm" data-post="/api/updates/{{.ID}}/skip" {{if $.ReadOnly}}disabled{{end}}>Skip</button></span>
+      {{end}}
+    </div>
+    {{else}}<span class="muted">—</span>{{end}}
+  </td>
+</tr>
+{{else}}
+<tr><td colspan="5" class="muted">No containers yet. Run a check.</td></tr>
+{{end}}
+</tbody>
+</table>
+</section>
+
+<div class="cols">
+<section>
+<h2>History</h2>
+<table class="grid compact">
+<thead><tr><th>When</th><th>Service</th><th>Update</th><th>Result</th></tr></thead>
+<tbody>
+{{range .Recent}}
+<tr><td class="muted">{{ago .UpdatedAt}}</td><td>{{.Key}}</td><td>{{template "kind" .Kind}} <a href="/update/{{.ID}}">{{.Label}}</a></td>
+<td><span class="pill p-{{slug .Status}}">{{status .Status}}</span>{{if .By}} <span class="muted small">by {{.By}}</span>{{end}}</td></tr>
+{{else}}<tr><td colspan="4" class="muted">Nothing yet.</td></tr>{{end}}
+</tbody>
+</table>
+</section>
+<section>
+<h2>Log</h2>
+<ul class="events">
+{{range .Events}}<li class="ev-{{.Level}}"><span class="muted">{{ago .At}}</span> {{if .Key}}<b>{{.Key}}</b> {{end}}{{.Msg}}</li>
+{{else}}<li class="muted">Quiet so far.</li>{{end}}
+</ul>
+</section>
+</div>
+{{template "foot" .}}{{end}}

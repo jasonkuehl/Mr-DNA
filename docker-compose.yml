@@ -1,0 +1,30 @@
+services:
+  mr-dna:
+    image: git.yolo.fail/invader/mr-dna:latest
+    build: .
+    container_name: mr-dna
+    restart: unless-stopped
+    env_file: .env
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "8120:8080"
+    volumes:
+      - mr-dna-data:/data
+      # Rootful Docker. On rootless hosts (docker-runner, UID 3010) use:
+      #   - /run/user/3010/docker.sock:/var/run/docker.sock
+      # and add `user: "3010:3010"` above.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Compose stacks must be visible at the SAME path as on the host
+      # (compose labels record host paths). Mount the parent of your stacks:
+      - /home/invader:/home/invader
+      # - /mnt/data:/mnt/data
+      # Private registries (git.yolo.fail…): after `docker login` on the host,
+      # mount its credentials read-only:
+      # - ${HOME}/.docker/config.json:/root/.docker/config.json:ro
+    labels:
+      # Mr-DNA never replaces itself; it only tells you about new versions.
+      mrdna.policy: notify
+
+volumes:
+  mr-dna-data:
