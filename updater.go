@@ -32,12 +32,61 @@ func (a *App) runApply(ctx context.Context, u *Update, by string) bool {
 		detail = err.Error()
 	}
 	_ = a.store.SetStatus(u.ID, status, detail, by)
+	if status == "applied" {
+		u.DeployedDigest = u.ToDigest
+		_ = a.store.SetDeployedDigest(u.ID, u.ToDigest)
+	}
 	u.Status, u.Detail, u.By = status, detail, by
 	lvl := map[string]string{"applied": "ok", "rolled_back": "warn", "failed": "error"}[status]
 	a.store.AddEvent(u.Key, lvl, fmt.Sprintf("%s: %s %s", u.Label(), strings.ReplaceAll(status, "_", " "), detail))
 	log.Printf("%s %s: %s %s", u.Key, u.Label(), status, detail)
 	a.notifyResult(u, logs)
 	return status == "applied"
+}
+
+// pullPinned pulls exactly u.ToDigest (the digest that was reviewed and that
+// sat out the cooldown) and tags it locally as repo:tag. A tag re-pushed after
+// approval can't sneak in, because nothing is ever pulled by tag.
+func (a *App) pullPinned(ctx context.Context, ref ImageRef, u *Update, tag string) error {
+	repo := ref.RepoForPull()
+	if u.ToDigest == "" { // row from before digest pinning: pin it now
+		nt, err := ParseImageRef(ref.WithTag(tag))
+		if err != nil {
+			return err
+		}
+		d, err := a.reg.HeadDigest(ctx, nt.Ref)
+		if err != nil {
+			return fmt.Errorf("resolve digest for %s: %w", nt.Orig, err)
+		}
+		u.ToDigest = d
+		_ = a.store.PinDigest(u.ID, d)
+	}
+	if err := a.docker.PullImage(ctx, repo, u.ToDigest, a.reg.Auth(ref.Ref.Context())); err != nil {
+		return fmt.Errorf("pull pinned %s@%s: %w", repo, shortDigest(u.ToDigest), err)
+	}
+	if err := a.docker.TagImage(ctx, repo+"@"+u.ToDigest, repo, tag); err != nil {
+		return fmt.Errorf("tag pinned image as %s:%s: %w", repo, tag, err)
+	}
+	return nil
+}
+
+// verifyDeployed checks every new container really runs the pinned digest.
+func (a *App) verifyDeployed(ctx context.Context, ids []string, ref ImageRef, digest string) error {
+	for _, id := range ids {
+		c, err := a.docker.InspectContainer(ctx, id)
+		if err != nil {
+			return err
+		}
+		img, err := a.docker.InspectImage(ctx, c.Image)
+		if err != nil {
+			return err
+		}
+		if !LocalHasDigest(img.RepoDigests, ref.Ref.Context(), digest) {
+			return fmt.Errorf("digest check failed: %s runs %s, not the approved %s",
+				short(c.Name), nz(shortDigest(LocalDigest(img.RepoDigests, ref.Ref.Context())), "an unknown image"), shortDigest(digest))
+		}
+	}
+	return nil
 }
 
 // rolledBack wraps an update failure after which the old version was restored.
@@ -202,18 +251,23 @@ func (a *App) applyCompose(ctx context.Context, t *Target, ref ImageRef, u *Upda
 		}
 	}
 
-	upArgs := append([]string{"up", "-d", "--no-deps"}, services...)
-	_, err := a.compose(ctx, ci, append([]string{"pull"}, services...)...)
+	// Pull the pinned digest ourselves and tag it locally, then bring the
+	// service up with --pull never: compose can't fetch anything else.
+	newTag := ref.Ref.TagStr()
+	if u.Kind != "digest" {
+		newTag = u.ToTag
+	}
+	err := a.pullPinned(ctx, ref, u, newTag)
 	if err == nil {
-		_, err = a.compose(ctx, ci, upArgs...)
+		_, err = a.compose(ctx, ci, append([]string{"up", "-d", "--no-deps", "--pull", "never"}, services...)...)
 	}
 	var logs string
 	if err == nil {
 		ids, lerr := a.serviceContainers(ctx, ci.Project, services)
 		if lerr != nil {
 			err = lerr
-		} else {
-			logs, err = a.waitAll(ctx, ids)
+		} else if logs, err = a.waitAll(ctx, ids); err == nil {
+			err = a.verifyDeployed(ctx, ids, ref, u.ToDigest)
 		}
 	}
 	if err == nil {
@@ -284,7 +338,7 @@ func (a *App) applyRecreate(ctx context.Context, t *Target, ref ImageRef, u *Upd
 	if u.Kind != "digest" {
 		newImage, newTag = ref.WithTag(u.ToTag), u.ToTag
 	}
-	if err := a.docker.PullImage(ctx, ref.RepoForPull(), newTag, a.reg.Auth(ref.Ref.Context())); err != nil {
+	if err := a.pullPinned(ctx, ref, u, newTag); err != nil {
 		return "", err
 	}
 	old, err := a.docker.InspectContainer(ctx, t.ContainerID)
@@ -326,6 +380,8 @@ func (a *App) applyRecreate(ctx context.Context, t *Target, ref ImageRef, u *Upd
 	if err == nil {
 		if err = a.docker.WaitHealthy(ctx, newID, a.cfg.HealthTimeout, a.cfg.StableFor); err != nil {
 			logs = a.docker.Logs(ctx, newID, 30, old.Config.Tty)
+		} else {
+			err = a.verifyDeployed(ctx, []string{newID}, ref, u.ToDigest)
 		}
 	}
 	if err == nil {

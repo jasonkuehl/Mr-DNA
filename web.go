@@ -39,9 +39,24 @@ func NewWeb(app *App) (*Web, error) {
 			}
 			return t.Local().Format("Jan 2 15:04")
 		},
-		"status": func(s string) string { return strings.ReplaceAll(s, "_", " ") },
-		"short":  shortDigest,
-		"slug":   func(s string) string { return strings.NewReplacer(" ", "-", "_", "-").Replace(s) },
+		"status":  func(s string) string { return strings.ReplaceAll(s, "_", " ") },
+		"cooling": func(t time.Time) bool { return time.Now().Before(t) },
+		"until": func(t time.Time) string {
+			d := time.Until(t)
+			switch {
+			case d <= 0:
+				return "now"
+			case d < time.Hour:
+				return strconv.Itoa(int(d.Minutes())+1) + "m"
+			case d < 48*time.Hour:
+				return strconv.Itoa(int(d.Hours())) + "h"
+			}
+			return strconv.Itoa(int(d.Hours()/24)) + "d " + strconv.Itoa(int(d.Hours())%24) + "h"
+		},
+		"when":     func(t time.Time) string { return t.Local().Format("Mon Jan 2 15:04") },
+		"cooldown": fmtCooldown,
+		"short":    shortDigest,
+		"slug":     func(s string) string { return strings.NewReplacer(" ", "-", "_", "-").Replace(s) },
 	}
 	t, err := template.New("").Funcs(funcs).ParseFS(webFS, "web/*.html")
 	if err != nil {
@@ -133,6 +148,7 @@ func (w *Web) index(rw http.ResponseWriter, r *http.Request) {
 	open, _ := w.app.store.OpenUpdates("")
 	byKey := map[string][]*Update{}
 	for _, u := range open {
+		w.app.fillReady(u)
 		byKey[u.Key] = append(byKey[u.Key], u)
 	}
 	var rows []indexRow
@@ -147,6 +163,7 @@ func (w *Web) index(rw http.ResponseWriter, r *http.Request) {
 		"Host": w.app.cfg.HostName, "Rows": rows, "LastCheck": last, "Checking": checking,
 		"Recent": recent, "Events": events, "Counts": counts, "Pending": len(open),
 		"ReadOnly": w.app.cfg.UIPassword == "", "Discord": w.app.discord != nil, "Schedule": w.app.cfg.Schedule,
+		"DefaultCooldown": w.app.cfg.Cooldown,
 	})
 }
 
@@ -157,6 +174,7 @@ func (w *Web) update(rw http.ResponseWriter, r *http.Request) {
 		http.NotFound(rw, r)
 		return
 	}
+	w.app.fillReady(u)
 	w.render(rw, "update.html", map[string]any{
 		"Host": w.app.cfg.HostName, "U": u, "T": w.app.target(u.Key), "ReadOnly": w.app.cfg.UIPassword == "",
 	})
@@ -185,13 +203,17 @@ func (w *Web) apiUpdate(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who := "web:" + w.app.cfg.UIUser
+	msg := "Done."
 	switch r.PathValue("action") {
 	case "approve":
-		err = w.app.Approve(id, who)
+		msg, err = w.app.Approve(id, who, false)
+	case "now":
+		msg, err = w.app.Approve(id, who, true)
 	case "skip":
 		err = w.app.SkipVersion(id, who)
+		msg = "Skipped. Mr-DNA won't offer this version again."
 	case "auto":
-		err = w.app.SetAutoFromNow(id, who)
+		msg, err = w.app.SetAutoFromNow(id, who)
 	default:
 		jsonErr(rw, http.StatusNotFound, "unknown action")
 		return
@@ -200,7 +222,7 @@ func (w *Web) apiUpdate(rw http.ResponseWriter, r *http.Request) {
 		jsonErr(rw, http.StatusConflict, err.Error())
 		return
 	}
-	jsonOK(rw, map[string]string{"ok": "done"})
+	jsonOK(rw, map[string]string{"ok": msg})
 }
 
 func (w *Web) apiSettings(rw http.ResponseWriter, r *http.Request) {

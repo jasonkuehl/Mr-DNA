@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCandidates(t *testing.T) {
@@ -151,5 +152,22 @@ func TestImageRef(t *testing.T) {
 	}
 	if _, err := ParseImageRef("nginx@sha256:abc"); err == nil {
 		t.Error("digest-pinned should be rejected")
+	}
+}
+
+func TestParseCooldown(t *testing.T) {
+	ok := map[string]time.Duration{"7d": 7 * 24 * time.Hour, "36h": 36 * time.Hour, "1d12h": 36 * time.Hour, "0": 0, "": 0, "90m": 90 * time.Minute}
+	for in, want := range ok {
+		if got, err := parseCooldown(in); err != nil || got != want {
+			t.Errorf("%q: got %v %v want %v", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"7x", "-1d", "400d", "d"} {
+		if _, err := parseCooldown(bad); err == nil {
+			t.Errorf("%q should be rejected", bad)
+		}
+	}
+	if fmtCooldown(7*24*time.Hour) != "7d" || fmtCooldown(0) != "none" || fmtCooldown(36*time.Hour) != "1d12h" {
+		t.Errorf("fmtCooldown: %s %s %s", fmtCooldown(7*24*time.Hour), fmtCooldown(0), fmtCooldown(36*time.Hour))
 	}
 }

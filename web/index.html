@@ -31,6 +31,7 @@
     <div class="{{if .Pending}}hot{{end}}"><b>{{.Pending}}</b><span>open updates</span></div>
     <div><b>{{index .Counts "error"}}</b><span>check errors</span></div>
     <div><b>{{ago .LastCheck}}</b><span>last check · cron <code>{{.Schedule}}</code></span></div>
+    <div><b>{{cooldown .DefaultCooldown}}</b><span>default cooldown</span></div>
   </div>
   <div class="actions">
     {{if not .Discord}}<span class="muted">Discord off</span>{{end}}
@@ -51,8 +52,8 @@
   <td>
     <div class="small">
       <b>{{.Policy}}</b>{{if eq (printf "%s" .Policy) "auto"}} ≤ {{.AutoLevel}}{{end}} <span class="muted">({{.PolicySrc}})</span>
-      · track <b>{{.Track}}</b>{{if .TagPattern}} · tags <code>{{.TagPattern}}</code>{{end}}
-      {{if .Override.Policy}}<span class="pill p-saved">saved in UI</span>{{else if .Override.Track}}<span class="pill p-saved">saved in UI</span>{{else if .Override.AutoLevel}}<span class="pill p-saved">saved in UI</span>{{else if .Override.TagPattern}}<span class="pill p-saved">saved in UI</span>{{else if .Override.ReleaseRepo}}<span class="pill p-saved">saved in UI</span>{{end}}
+      · track <b>{{.Track}}</b>{{if .TagPattern}} · tags <code>{{.TagPattern}}</code>{{end}} · cooldown <b>{{cooldown .Cooldown}}</b>
+      {{if not .Override.Empty}}<span class="pill p-saved">saved in UI</span>{{end}}
     </div>
     <details class="settings">
       <summary>Settings</summary>
@@ -87,6 +88,9 @@
         <label>Only tags matching (regex)
           <input name="TagPattern" value="{{$o.TagPattern}}" placeholder="{{if eq .PatternSrc "label"}}label: {{.TagPattern}}{{else}}e.g. ^16\.{{end}}" maxlength="200" {{if $.ReadOnly}}disabled{{end}} spellcheck="false">
         </label>
+        <label>Cooldown before an update can apply
+          <input name="Cooldown" value="{{$o.Cooldown}}" placeholder="{{if eq .CooldownSrc "label"}}label: {{cooldown .Cooldown}}{{else}}default {{cooldown $.DefaultCooldown}} · e.g. 3d, 36h, 0{{end}}" maxlength="20" {{if $.ReadOnly}}disabled{{end}} spellcheck="false">
+        </label>
         <label>Release notes repo
           <input name="ReleaseRepo" value="{{$o.ReleaseRepo}}" placeholder="{{if eq .RepoSrc "label"}}label: {{.ReleaseRepo}}{{else}}owner/repo or https://host/owner/repo{{end}}" {{if $.ReadOnly}}disabled{{end}} spellcheck="false">
         </label>
@@ -102,9 +106,19 @@
     {{range .Open}}
     <div class="open">
       {{template "kind" .Kind}} <a href="/update/{{.ID}}">{{.Label}}</a> <span class="pill p-{{slug .Status}}">{{status .Status}}</span>
+      {{if cooling .ReadyAt}}<span class="pill p-cooldown" title="Cooldown ends {{when .ReadyAt}}">⏳ {{until .ReadyAt}}</span>{{end}}
+      {{if and .Auto (eq .Status "pending")}}<span class="muted small">auto</span>{{end}}
       {{if or (eq .Status "pending") (eq .Status "failed") (eq .Status "rolled_back")}}
       <span class="btns">
-        <button class="btn sm go" data-post="/api/updates/{{.ID}}/approve" {{if $.ReadOnly}}disabled{{end}}>{{if eq .Status "pending"}}Approve{{else}}Retry{{end}}</button>
+        <button class="btn sm go" data-post="/api/updates/{{.ID}}/approve" {{if $.ReadOnly}}disabled{{end}}
+          title="{{if cooling .ReadyAt}}Applies by itself when the cooldown ends{{end}}">{{if ne .Status "pending"}}Retry{{else if cooling .ReadyAt}}Approve ⏳{{else}}Approve{{end}}</button>
+        {{if cooling .ReadyAt}}<button class="btn sm warn" data-post="/api/updates/{{.ID}}/now" data-confirm="Update now, before the cooldown ends? This is recorded as an override." {{if $.ReadOnly}}disabled{{end}}>⚡ Update now</button>{{end}}
+        <button class="btn sm" data-post="/api/updates/{{.ID}}/skip" {{if $.ReadOnly}}disabled{{end}}>Skip</button>
+      </span>
+      {{else if eq .Status "approved"}}
+      <span class="muted small">by {{.ApprovedBy}}, applies {{when .ReadyAt}}</span>
+      <span class="btns">
+        <button class="btn sm warn" data-post="/api/updates/{{.ID}}/now" data-confirm="Update now, before the cooldown ends? This is recorded as an override." {{if $.ReadOnly}}disabled{{end}}>⚡ Update now</button>
         <button class="btn sm" data-post="/api/updates/{{.ID}}/skip" {{if $.ReadOnly}}disabled{{end}}>Skip</button>
       </span>
       {{else if eq .Status "notify"}}

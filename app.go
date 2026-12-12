@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -45,6 +47,8 @@ type Target struct {
 	PatternSrc  string
 	ReleaseRepo string
 	RepoSrc     string
+	Cooldown    time.Duration
+	CooldownSrc string
 	Override    Override // what's saved in the UI (raw)
 
 	State   string // up to date | update available | not checked | skipped | error
@@ -200,6 +204,17 @@ func (a *App) resolvePolicy(t *Target) {
 	if o.ReleaseRepo != "" {
 		t.ReleaseRepo, t.RepoSrc = o.ReleaseRepo, "override"
 	}
+	t.Cooldown, t.CooldownSrc = a.cfg.Cooldown, "default"
+	if v := t.Labels[LabelCooldown]; v != "" {
+		if d, err := parseCooldown(v); err == nil {
+			t.Cooldown, t.CooldownSrc = d, "label"
+		}
+	}
+	if o.Cooldown != "" {
+		if d, err := parseCooldown(o.Cooldown); err == nil {
+			t.Cooldown, t.CooldownSrc = d, "override"
+		}
+	}
 	if t.Self && t.Policy != PolicyIgnore {
 		t.Policy, t.PolicySrc = PolicyNotify, "self"
 	}
@@ -279,7 +294,6 @@ func (a *App) checkPass(ctx context.Context, only map[string]bool) (int, []strin
 	a.targets = targets
 	a.mu.Unlock()
 
-	var autoQueue []*Update
 	for _, t := range targets {
 		if only != nil && !only[t.Key] {
 			continue
@@ -304,20 +318,127 @@ func (a *App) checkPass(ctx context.Context, only map[string]bool) (int, []strin
 		} else {
 			t.State = "update available"
 		}
-		queued := a.recordOffers(ctx, t, offers)
-		autoQueue = append(autoQueue, queued...)
+		a.recordOffers(ctx, t, offers)
 	}
+	return len(targets), a.processDue(ctx, only)
+}
 
+// ---- cooldown + digest pinning ----
+
+// fillReady computes when u may apply without an override.
+func (a *App) fillReady(u *Update) {
+	cd := a.cfg.Cooldown
+	if t := a.target(u.Key); t != nil {
+		cd = t.Cooldown
+	}
+	first := u.FirstSeen
+	if first.IsZero() {
+		first = u.CreatedAt
+	}
+	u.ReadyAt = first.Add(cd)
+}
+
+func (a *App) ready(u *Update) bool {
+	a.fillReady(u)
+	return !time.Now().Before(u.ReadyAt)
+}
+
+// ProcessDue applies approved updates (and auto-updates) whose cooldown is
+// over. Runs after every check and every 15 minutes.
+func (a *App) ProcessDue(ctx context.Context) {
+	a.opMu.Lock()
+	defer a.opMu.Unlock()
+	if keys := a.processDue(ctx, nil); len(keys) > 0 {
+		only := map[string]bool{}
+		for _, k := range keys {
+			only[k] = true
+		}
+		a.checkPass(ctx, only)
+	}
+}
+
+// processDue: caller holds opMu. Returns keys that were updated.
+func (a *App) processDue(ctx context.Context, only map[string]bool) []string {
+	due, err := a.store.DueUpdates()
+	if err != nil {
+		log.Printf("due updates: %v", err)
+		return nil
+	}
 	var done []string
-	for _, u := range autoQueue {
-		if ok, _ := a.store.ClaimForApply(u.ID, "auto"); ok {
+	for _, u := range due {
+		if only != nil && !only[u.Key] {
+			continue
+		}
+		t := a.target(u.Key)
+		if t == nil || t.Image != u.Image {
+			continue // container gone or changed: the next check retires this row
+		}
+		if u.Status == "pending" && u.Auto && t.Policy != PolicyAuto {
+			continue // policy changed away from auto: now it needs a click
+		}
+		if !a.ready(u) {
+			continue
+		}
+		if !a.verifyPin(ctx, u, t) {
+			continue
+		}
+		by := "auto"
+		if u.Status == "approved" {
+			by = u.ApprovedBy + " (after cooldown)"
+		}
+		if ok, _ := a.store.ClaimForApply(u.ID, by, false); ok {
 			u.Status = "applying"
-			if a.runApply(ctx, u, "auto") {
+			if a.runApply(ctx, u, by) {
 				done = append(done, u.Key)
 			}
 		}
 	}
-	return len(targets), done
+	return done
+}
+
+// verifyPin re-reads the tag's digest from the registry right before an
+// unattended apply. If it moved since we first saw it, the cooldown we waited
+// out was for different bits: retire the row so the next check starts over.
+func (a *App) verifyPin(ctx context.Context, u *Update, t *Target) bool {
+	if u.ToDigest == "" {
+		return true // legacy row: pinned at apply time
+	}
+	ref, err := ParseImageRef(t.Image)
+	if err != nil {
+		return false
+	}
+	nt, err := ParseImageRef(ref.WithTag(u.ToTag))
+	if err != nil {
+		return false
+	}
+	cur, err := a.reg.HeadDigest(ctx, nt.Ref)
+	if err != nil {
+		log.Printf("%s: can't verify pinned digest (%v); will retry", u.Key, err)
+		return false
+	}
+	if cur == u.ToDigest {
+		return true
+	}
+	if u.Kind == "digest" {
+		_ = a.store.SetStatus(u.ID, "superseded", "an even newer build of the tag appeared; it gets its own cooldown", "")
+		u.Status = "superseded"
+		a.notifyResult(u, "")
+		return false
+	}
+	a.tagRepushed(u, cur)
+	return false
+}
+
+// tagRepushed retires u because its tag now points at different content.
+func (a *App) tagRepushed(u *Update, newDigest string) {
+	msg := fmt.Sprintf("tag %s was RE-PUSHED during its cooldown: digest %s → %s. Same version number, different image; the cooldown starts over",
+		u.ToTag, shortDigest(u.ToDigest), shortDigest(newDigest))
+	_ = a.store.SetStatus(u.ID, "superseded", msg, "")
+	u.Status, u.Detail = "superseded", msg
+	a.store.AddEvent(u.Key, "warn", msg)
+	log.Printf("%s: %s", u.Key, msg)
+	a.notifyResult(u, "")
+	a.notifyError(u.Key, "⚠️ Supply-chain warning: "+msg)
 }
 
 func (a *App) checkTarget(ctx context.Context, t *Target) ([]offer, error) {
@@ -394,13 +515,28 @@ func (a *App) checkTarget(ctx context.Context, t *Target) ([]offer, error) {
 			offers = append(offers, *digestOffer)
 		}
 	}
+	// Pin every tag offer to the digest the registry serves right now: that
+	// exact image is what the cooldown, the approval and the deploy refer to.
+	for i := range offers {
+		if offers[i].toDigest != "" {
+			continue
+		}
+		nt, err := ParseImageRef(ref.WithTag(offers[i].toTag))
+		if err != nil {
+			return nil, err
+		}
+		d, err := a.reg.HeadDigest(ctx, nt.Ref)
+		if err != nil {
+			return nil, fmt.Errorf("resolve digest of %s: %w", nt.Orig, err)
+		}
+		offers[i].toDigest = d
+	}
 	return offers, nil
 }
 
 // recordOffers stores new offers (deduped and skip-aware), retires stale ones,
-// notifies, and returns the rows to auto-apply.
-func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) []*Update {
-	var auto []*Update
+// and notifies. Applying (after the cooldown) is processDue's job.
+func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 	keep := map[int64]bool{}
 	for _, o := range offers {
 		u := &Update{Key: t.Key, Container: t.Name, Image: t.Image, FromTag: t.Tag, ToTag: o.toTag,
@@ -408,7 +544,17 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) []*Up
 		if a.store.IsSkipped(t.Key, u.VersionKey()) {
 			continue
 		}
-		if ex, err := a.store.FindUpdate(t.Key, t.Image, u.ToTag, u.ToDigest, "pending", "notify", "failed", "rolled_back", "applying"); err == nil {
+		if u.Kind != "digest" {
+			if ex, err := a.store.FindOpenByTag(t.Key, t.Image, u.ToTag); err == nil && ex.ToDigest != u.ToDigest {
+				if ex.ToDigest == "" { // row from before digest pinning: adopt, keep its clock
+					_ = a.store.PinDigest(ex.ID, u.ToDigest)
+					keep[ex.ID] = true
+					continue
+				}
+				a.tagRepushed(ex, u.ToDigest)
+			}
+		}
+		if ex, err := a.store.FindUpdate(t.Key, t.Image, u.ToTag, u.ToDigest, "pending", "approved", "notify", "failed", "rolled_back", "applying"); err == nil {
 			keep[ex.ID] = true
 			continue // already known, already notified
 		} else if !errors.Is(err, sql.ErrNoRows) {
@@ -434,12 +580,10 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) []*Up
 			continue
 		}
 		keep[u.ID] = true
-		a.store.AddEvent(t.Key, "info", fmt.Sprintf("%s update found: %s", u.Kind, u.Label()))
-		if o.auto {
-			auto = append(auto, u)
-		} else {
-			a.notifyNew(u, t)
-		}
+		a.fillReady(u)
+		a.store.AddEvent(t.Key, "info", fmt.Sprintf("%s update found: %s (digest %s, cooldown until %s)",
+			u.Kind, u.Label(), shortDigest(u.ToDigest), u.ReadyAt.Local().Format("Jan 2 15:04")))
+		a.notifyNew(u, t)
 	}
 	// Anything still open for this key that wasn't offered this time is stale:
 	// a newer version replaced it, or someone updated the container by hand.
@@ -452,7 +596,6 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) []*Up
 		u.Status = "superseded"
 		a.notifyResult(u, "")
 	}
-	return auto
 }
 
 func (a *App) attachNotes(ctx context.Context, t *Target, u *Update, localLabels map[string]string) {
@@ -502,23 +645,48 @@ func (a *App) clearTargetError(key string) {
 
 var errNotPending = errors.New("that update isn't waiting for approval any more")
 
-// Approve claims the update and applies it in the background.
-func (a *App) Approve(id int64, by string) error {
+// Approve approves an update. Inside its cooldown it is queued and applied by
+// itself when the cooldown ends, unless now is set: that's the override, which
+// applies immediately (still pinned to the reviewed digest) and is recorded.
+func (a *App) Approve(id int64, by string, now bool) (string, error) {
 	u, err := a.store.GetUpdate(id)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if u.Status == "notify" {
-		return errors.New("this container is notify-only; change its policy to approve or auto to apply from here")
+		return "", errors.New("this container is notify-only; change its policy to approve or auto to apply from here")
 	}
-	ok, err := a.store.ClaimForApply(id, by)
+	ready := a.ready(u)
+	if !ready && !now {
+		if u.Status == "approved" {
+			return "Already approved: it applies " + u.ReadyAt.Local().Format("Mon Jan 2 15:04") + ".", nil
+		}
+		ok, err := a.store.MarkApproved(id, by)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return "", errNotPending
+		}
+		u.Status, u.ApprovedBy, u.By = "approved", by, by
+		a.store.AddEvent(u.Key, "info", fmt.Sprintf("%s approved by %s; applies after the cooldown (%s)",
+			u.Label(), by, u.ReadyAt.Local().Format("Jan 2 15:04")))
+		a.notifyResult(u, "")
+		return "Approved. It applies by itself when the cooldown ends: " + u.ReadyAt.Local().Format("Mon Jan 2 15:04") + ".", nil
+	}
+	override := !ready
+	ok, err := a.store.ClaimForApply(id, by, override)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !ok {
-		return errNotPending
+		return "", errNotPending
 	}
-	u.Status, u.By = "applying", by
+	if override {
+		a.store.AddEvent(u.Key, "warn", fmt.Sprintf("COOLDOWN OVERRIDE by %s: %s applied %s early (digest %s)",
+			by, u.Label(), time.Until(u.ReadyAt).Round(time.Minute), shortDigest(u.ToDigest)))
+	}
+	u.Status, u.By, u.Override = "applying", by, override
 	a.notifyResult(u, "")
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), a.cfg.HealthTimeout*3+15*time.Minute)
@@ -531,7 +699,10 @@ func (a *App) Approve(id int64, by string) error {
 			a.checkPass(ctx, map[string]bool{u.Key: true})
 		}
 	}()
-	return nil
+	if override {
+		return "Updating now (cooldown overridden).", nil
+	}
+	return "Updating now.", nil
 }
 
 func (a *App) SkipVersion(id int64, by string) error {
@@ -539,12 +710,15 @@ func (a *App) SkipVersion(id int64, by string) error {
 	if err != nil {
 		return err
 	}
-	if u.Status != "pending" && u.Status != "notify" && u.Status != "failed" && u.Status != "rolled_back" {
+	switch u.Status {
+	case "pending", "approved", "notify", "failed", "rolled_back":
+	default:
 		return errNotPending
 	}
 	if err := a.store.Skip(u.Key, u.VersionKey()); err != nil {
 		return err
 	}
+	a.saveSettingsFile()
 	_ = a.store.SetStatus(id, "skipped", "", by)
 	u.Status, u.By = "skipped", by
 	a.store.AddEvent(u.Key, "info", fmt.Sprintf("%s skipped by %s", u.Label(), by))
@@ -554,23 +728,24 @@ func (a *App) SkipVersion(id int64, by string) error {
 
 // SetAutoFromNow sets an override so future updates up to this kind apply by
 // themselves, then approves this one.
-func (a *App) SetAutoFromNow(id int64, by string) error {
+func (a *App) SetAutoFromNow(id int64, by string) (string, error) {
 	u, err := a.store.GetUpdate(id)
 	if err != nil {
-		return err
+		return "", err
 	}
 	o := a.store.GetOverride(u.Key)
 	o.Policy, o.AutoLevel = string(PolicyAuto), u.Kind
 	if err := a.store.SetOverride(o); err != nil {
-		return err
+		return "", err
 	}
+	a.saveSettingsFile()
 	a.store.AddEvent(u.Key, "info", fmt.Sprintf("policy set to auto (up to %s) by %s", u.Kind, by))
 	if t := a.target(u.Key); t != nil {
 		a.mu.Lock()
 		a.resolvePolicy(t)
 		a.mu.Unlock()
 	}
-	return a.Approve(id, by)
+	return a.Approve(id, by, false)
 }
 
 // SaveSettings validates and stores the UI overrides for key, then re-checks
@@ -581,6 +756,12 @@ func (a *App) SaveSettings(o Override, by string) error {
 	o.Track = strings.ToLower(strings.TrimSpace(o.Track))
 	o.TagPattern = strings.TrimSpace(o.TagPattern)
 	o.ReleaseRepo = strings.TrimSpace(o.ReleaseRepo)
+	o.Cooldown = strings.ToLower(strings.TrimSpace(o.Cooldown))
+	if o.Cooldown != "" {
+		if _, err := parseCooldown(o.Cooldown); err != nil {
+			return fmt.Errorf("cooldown: %v", err)
+		}
+	}
 	if o.Key == "" {
 		return errors.New("missing container key")
 	}
@@ -613,10 +794,11 @@ func (a *App) SaveSettings(o Override, by string) error {
 	if err := a.store.SetOverride(o); err != nil {
 		return err
 	}
+	a.saveSettingsFile()
 	desc := "settings reset to labels/defaults"
 	if !o.Empty() {
-		desc = fmt.Sprintf("settings saved: policy=%s auto=%s track=%s pattern=%s release-repo=%s",
-			nz(o.Policy, "-"), nz(o.AutoLevel, "-"), nz(o.Track, "-"), nz(o.TagPattern, "-"), nz(o.ReleaseRepo, "-"))
+		desc = fmt.Sprintf("settings saved: policy=%s auto=%s track=%s pattern=%s release-repo=%s cooldown=%s",
+			nz(o.Policy, "-"), nz(o.AutoLevel, "-"), nz(o.Track, "-"), nz(o.TagPattern, "-"), nz(o.ReleaseRepo, "-"), nz(o.Cooldown, "-"))
 	}
 	a.store.AddEvent(o.Key, "info", desc+" by "+by)
 	if t := a.target(o.Key); t != nil {
@@ -630,4 +812,50 @@ func (a *App) SaveSettings(o Override, by string) error {
 		a.checkPass(context.Background(), map[string]bool{o.Key: true})
 	}()
 	return nil
+}
+
+// ---- settings file ----
+
+// saveSettingsFile writes UI settings + skipped versions to a JSON file next
+// to the database (atomically), so a lost database can be rebuilt from it.
+func (a *App) saveSettingsFile() {
+	f, err := a.store.ExportSettings(a.cfg.HostName)
+	if err != nil {
+		log.Printf("settings export: %v", err)
+		return
+	}
+	b, _ := json.MarshalIndent(f, "", "  ")
+	tmp := a.cfg.SettingsFile + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+		log.Printf("settings export: %v", err)
+		return
+	}
+	if err := os.Rename(tmp, a.cfg.SettingsFile); err != nil {
+		log.Printf("settings export: %v", err)
+	}
+}
+
+// restoreSettingsFile imports the settings file into an empty database.
+func (a *App) restoreSettingsFile() {
+	if !a.store.SettingsEmpty() {
+		a.saveSettingsFile() // keep the file in step with the DB
+		return
+	}
+	b, err := os.ReadFile(a.cfg.SettingsFile)
+	if err != nil {
+		return // nothing to restore
+	}
+	var f SettingsFile
+	if err := json.Unmarshal(b, &f); err != nil {
+		log.Printf("settings file %s is unreadable, not restoring: %v", a.cfg.SettingsFile, err)
+		return
+	}
+	if err := a.store.ImportSettings(&f); err != nil {
+		log.Printf("settings restore: %v", err)
+		return
+	}
+	msg := fmt.Sprintf("restored %d container settings and %d skipped versions from %s",
+		len(f.Overrides), len(f.Skipped), filepath.Base(a.cfg.SettingsFile))
+	log.Print(msg)
+	a.store.AddEvent("", "info", msg)
 }

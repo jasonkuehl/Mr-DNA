@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -23,6 +24,8 @@ type Config struct {
 	StableFor     time.Duration
 	Cleanup       bool
 	Platform      string
+	Cooldown      time.Duration // new releases wait this long before they can apply (override possible)
+	SettingsFile  string        // JSON copy of UI settings + skipped versions
 
 	DiscordToken   string
 	DiscordChannel string
@@ -99,6 +102,10 @@ func LoadConfig() (*Config, error) {
 	if c.StableFor, err = envDur("MRDNA_STABLE_FOR", 20*time.Second); err != nil {
 		return nil, err
 	}
+	if c.Cooldown, err = parseCooldown(env("MRDNA_COOLDOWN", "7d")); err != nil {
+		return nil, fmt.Errorf("MRDNA_COOLDOWN: %w", err)
+	}
+	c.SettingsFile = env("MRDNA_SETTINGS_FILE", filepath.Join(filepath.Dir(c.DBPath), "mrdna-settings.json"))
 	if strings.ContainsAny(c.HostName, "|") || c.HostName == "" {
 		return nil, fmt.Errorf("MRDNA_HOST_NAME must be set and must not contain '|'")
 	}
@@ -106,6 +113,49 @@ func LoadConfig() (*Config, error) {
 		return nil, fmt.Errorf("set both DISCORD_BOT_TOKEN and DISCORD_CHANNEL_ID, or neither")
 	}
 	return c, nil
+}
+
+// parseCooldown accepts Go durations plus days: "7d", "36h", "1d12h", "0".
+func parseCooldown(s string) (time.Duration, error) {
+	s = strings.TrimSpace(strings.ToLower(s))
+	if s == "" || s == "0" {
+		return 0, nil
+	}
+	var total time.Duration
+	if i := strings.Index(s, "d"); i > 0 {
+		n, err := strconv.Atoi(s[:i])
+		if err != nil || n < 0 {
+			return 0, fmt.Errorf("bad day count in %q", s)
+		}
+		total = time.Duration(n) * 24 * time.Hour
+		s = s[i+1:]
+	}
+	if s != "" {
+		d, err := time.ParseDuration(s)
+		if err != nil {
+			return 0, fmt.Errorf("%q: use e.g. 7d, 36h, 1d12h or 0", s)
+		}
+		total += d
+	}
+	if total < 0 || total > 365*24*time.Hour {
+		return 0, fmt.Errorf("cooldown must be between 0 and 365d")
+	}
+	return total, nil
+}
+
+func fmtCooldown(d time.Duration) string {
+	if d == 0 {
+		return "none"
+	}
+	days := d / (24 * time.Hour)
+	rest := d % (24 * time.Hour)
+	switch {
+	case days > 0 && rest == 0:
+		return fmt.Sprintf("%dd", days)
+	case days > 0:
+		return fmt.Sprintf("%dd%s", days, strings.TrimSuffix(strings.TrimSuffix(rest.String(), "0s"), "0m"))
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(d.String(), "0s"), "0m")
 }
 
 // ---- policy ----
@@ -135,4 +185,5 @@ const (
 	LabelTrack       = "mrdna.track"        // both | digest | tags
 	LabelTagPattern  = "mrdna.tag-pattern"  // regex candidate tags must match
 	LabelReleaseRepo = "mrdna.release-repo" // github.com/owner/repo (or owner/repo) for release notes
+	LabelCooldown    = "mrdna.cooldown"     // 7d, 36h, 0 …
 )

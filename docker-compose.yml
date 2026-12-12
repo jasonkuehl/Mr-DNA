@@ -10,7 +10,9 @@ services:
     ports:
       - "8120:8080"
     volumes:
-      - mr-dna-data:/data
+      # Database + mrdna-settings.json live next to this file, so they survive
+      # rebuilds, `down -v` and moving hosts. Back this folder up.
+      - ./data:/data
       # Rootful Docker. On rootless hosts (docker-runner, UID 3010) use:
       #   - /run/user/3010/docker.sock:/var/run/docker.sock
       # and add `user: "3010:3010"` above.
@@ -25,6 +27,3 @@ services:
     labels:
       # Mr-DNA never replaces itself; it only tells you about new versions.
       mrdna.policy: notify
-
-volumes:
-  mr-dna-data:

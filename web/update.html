@@ -6,15 +6,21 @@
     <dt>Status</dt><dd><span class="pill p-{{slug .U.Status}}">{{status .U.Status}}</span>{{if .U.By}} by {{.U.By}}{{end}} · {{ago .U.UpdatedAt}}</dd>
     <dt>Image</dt><dd><code>{{.U.Image}}</code></dd>
     {{if .U.FromDigest}}<dt>Current digest</dt><dd><code>{{short .U.FromDigest}}</code></dd>{{end}}
-    {{if .U.ToDigest}}<dt>New digest</dt><dd><code>{{short .U.ToDigest}}</code></dd>{{end}}
+    {{if .U.ToDigest}}<dt>Pinned digest</dt><dd><code title="{{.U.ToDigest}}">{{short .U.ToDigest}}</code> <span class="muted small">only this exact image will be deployed</span></dd>{{end}}
+    <dt>First seen</dt><dd>{{when .U.FirstSeen}}</dd>
+    <dt>Cooldown</dt><dd>{{if cooling .U.ReadyAt}}⏳ ends {{when .U.ReadyAt}} (in {{until .U.ReadyAt}}){{else}}✅ ended {{when .U.ReadyAt}}{{end}}</dd>
+    {{if .U.ApprovedBy}}<dt>Approved</dt><dd>by {{.U.ApprovedBy}} · {{when .U.ApprovedAt}}</dd>{{end}}
+    {{if .U.Override}}<dt>Override</dt><dd class="detail">⚡ applied before the cooldown ended (by {{.U.By}})</dd>{{end}}
+    {{if .U.DeployedDigest}}<dt>Deployed</dt><dd><code title="{{.U.DeployedDigest}}">{{short .U.DeployedDigest}}</code> ✅ verified on the running container</dd>{{end}}
     {{if .T}}<dt>Policy</dt><dd>{{.T.Policy}} ({{.T.PolicySrc}}){{if .T.Compose}} · compose project <b>{{.T.Compose.Project}}</b>{{end}}</dd>{{end}}
     {{if .U.Detail}}<dt>Detail</dt><dd class="detail">{{.U.Detail}}</dd>{{end}}
     {{if .U.NotesURL}}<dt>Source</dt><dd><a href="{{.U.NotesURL}}" rel="noopener noreferrer" target="_blank">{{.U.NotesURL}}</a></dd>{{end}}
   </dl>
-  {{if or (eq .U.Status "pending") (eq .U.Status "failed") (eq .U.Status "rolled_back")}}
+  {{if or (eq .U.Status "pending") (eq .U.Status "approved") (eq .U.Status "failed") (eq .U.Status "rolled_back")}}
   <div class="btns">
-    <button class="btn go" data-post="/api/updates/{{.U.ID}}/approve" {{if .ReadOnly}}disabled{{end}}>{{if eq .U.Status "pending"}}Approve update{{else}}Retry update{{end}}</button>
-    {{if ne .U.Kind "major"}}<button class="btn" data-post="/api/updates/{{.U.ID}}/auto" {{if .ReadOnly}}disabled{{end}}>Approve + auto ≤ {{.U.Kind}} from now</button>{{end}}
+    {{if ne .U.Status "approved"}}<button class="btn go" data-post="/api/updates/{{.U.ID}}/approve" {{if .ReadOnly}}disabled{{end}}>{{if ne .U.Status "pending"}}Retry update{{else if cooling .U.ReadyAt}}Approve (applies after cooldown){{else}}Approve update{{end}}</button>{{end}}
+    {{if cooling .U.ReadyAt}}<button class="btn warn" data-post="/api/updates/{{.U.ID}}/now" data-confirm="Update now, before the cooldown ends? This is recorded as an override." {{if .ReadOnly}}disabled{{end}}>⚡ Update now (override cooldown)</button>{{end}}
+    {{if and (ne .U.Kind "major") (ne .U.Status "approved")}}<button class="btn" data-post="/api/updates/{{.U.ID}}/auto" {{if .ReadOnly}}disabled{{end}}>Approve + auto ≤ {{.U.Kind}} from now</button>{{end}}
     <button class="btn" data-post="/api/updates/{{.U.ID}}/skip" {{if .ReadOnly}}disabled{{end}}>Skip this version</button>
   </div>
   {{end}}

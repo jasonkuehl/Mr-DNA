@@ -20,8 +20,17 @@ type Update struct {
 	FromDigest string
 	ToDigest   string
 	Kind       string // digest | patch | minor | major
-	Status     string // pending | applying | applied | failed | rolled_back | skipped | superseded | notify
+	Status     string // pending | approved | applying | applied | failed | rolled_back | skipped | superseded | notify
 	Auto       bool
+	// Supply chain: the cooldown clock starts when Mr-DNA first saw ToDigest
+	// (registry timestamps can be faked); ToDigest is what gets deployed.
+	FirstSeen      time.Time
+	ApprovedBy     string
+	ApprovedAt     time.Time
+	Override       bool   // applied before its cooldown ended
+	DeployedDigest string // digest verified on the running container
+
+	ReadyAt    time.Time // computed (not stored): FirstSeen + the container's cooldown
 	Notes      string
 	NotesURL   string
 	DiscordMsg string
@@ -62,10 +71,11 @@ type Override struct {
 	Track       string
 	TagPattern  string
 	ReleaseRepo string
+	Cooldown    string // e.g. "7d", "36h", "0"
 }
 
 func (o Override) Empty() bool {
-	return o.Policy == "" && o.AutoLevel == "" && o.Track == "" && o.TagPattern == "" && o.ReleaseRepo == ""
+	return o.Policy == "" && o.AutoLevel == "" && o.Track == "" && o.TagPattern == "" && o.ReleaseRepo == "" && o.Cooldown == ""
 }
 
 type Event struct {
@@ -98,27 +108,37 @@ CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT 
 	if err != nil {
 		return nil, err
 	}
-	// Columns added after the first release: add them to older databases.
-	for _, col := range []string{"track", "tag_pattern", "release_repo"} {
-		_, _ = db.Exec(`ALTER TABLE overrides ADD COLUMN ` + col + ` TEXT NOT NULL DEFAULT ''`) // "duplicate column" = already there
+	// Columns added after the first release: add them to older databases
+	// ("duplicate column" errors just mean they're already there).
+	for _, col := range []string{"track", "tag_pattern", "release_repo", "cooldown"} {
+		_, _ = db.Exec(`ALTER TABLE overrides ADD COLUMN ` + col + ` TEXT NOT NULL DEFAULT ''`)
 	}
+	for _, col := range []string{"first_seen TEXT NOT NULL DEFAULT ''", "approved_by TEXT NOT NULL DEFAULT ''",
+		"approved_at TEXT NOT NULL DEFAULT ''", "override INTEGER NOT NULL DEFAULT 0", "deployed_digest TEXT NOT NULL DEFAULT ''"} {
+		_, _ = db.Exec(`ALTER TABLE updates ADD COLUMN ` + col)
+	}
+	_, _ = db.Exec(`UPDATE updates SET first_seen=created_at WHERE first_seen=''`)
 	// Anything left "applying" was interrupted by a restart mid-update.
 	_, _ = db.Exec(`UPDATE updates SET status='failed', detail='interrupted: Mr-DNA restarted during the update' WHERE status='applying'`)
 	return &Store{db: db}, nil
 }
 
-const updCols = `id,key,container,image,from_tag,to_tag,from_digest,to_digest,kind,status,auto,notes,notes_url,discord_msg,detail,by,created_at,updated_at`
+const updCols = `id,key,container,image,from_tag,to_tag,from_digest,to_digest,kind,status,auto,notes,notes_url,discord_msg,detail,by,created_at,updated_at,
+first_seen,approved_by,approved_at,override,deployed_digest`
 
 func scanUpdate(row interface{ Scan(...any) error }) (*Update, error) {
 	u := &Update{}
-	var c, up string
+	var c, up, fs, aa string
 	err := row.Scan(&u.ID, &u.Key, &u.Container, &u.Image, &u.FromTag, &u.ToTag, &u.FromDigest, &u.ToDigest,
-		&u.Kind, &u.Status, &u.Auto, &u.Notes, &u.NotesURL, &u.DiscordMsg, &u.Detail, &u.By, &c, &up)
+		&u.Kind, &u.Status, &u.Auto, &u.Notes, &u.NotesURL, &u.DiscordMsg, &u.Detail, &u.By, &c, &up,
+		&fs, &u.ApprovedBy, &aa, &u.Override, &u.DeployedDigest)
 	if err != nil {
 		return nil, err
 	}
 	u.CreatedAt, _ = time.Parse(time.RFC3339, c)
 	u.UpdatedAt, _ = time.Parse(time.RFC3339, up)
+	u.FirstSeen, _ = time.Parse(time.RFC3339, fs)
+	u.ApprovedAt, _ = time.Parse(time.RFC3339, aa)
 	return u, nil
 }
 
@@ -126,9 +146,12 @@ func now() string { return time.Now().UTC().Format(time.RFC3339) }
 
 func (s *Store) InsertUpdate(u *Update) error {
 	t := now()
-	res, err := s.db.Exec(`INSERT INTO updates(key,container,image,from_tag,to_tag,from_digest,to_digest,kind,status,auto,notes,notes_url,detail,by,created_at,updated_at)
-VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, u.Key, u.Container, u.Image, u.FromTag, u.ToTag, u.FromDigest, u.ToDigest,
-		u.Kind, u.Status, u.Auto, u.Notes, u.NotesURL, u.Detail, u.By, t, t)
+	if u.FirstSeen.IsZero() {
+		u.FirstSeen = time.Now().UTC()
+	}
+	res, err := s.db.Exec(`INSERT INTO updates(key,container,image,from_tag,to_tag,from_digest,to_digest,kind,status,auto,notes,notes_url,detail,by,created_at,updated_at,first_seen)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, u.Key, u.Container, u.Image, u.FromTag, u.ToTag, u.FromDigest, u.ToDigest,
+		u.Kind, u.Status, u.Auto, u.Notes, u.NotesURL, u.Detail, u.By, t, t, u.FirstSeen.Format(time.RFC3339))
 	if err != nil {
 		return err
 	}
@@ -147,16 +170,68 @@ func (s *Store) SetDiscordMsg(id int64, msg string) error {
 	return err
 }
 
-// ClaimForApply atomically moves a pending/notify/failed update to applying,
-// so a double click (or Discord + web UI at once) can't run it twice.
-func (s *Store) ClaimForApply(id int64, by string) (bool, error) {
-	res, err := s.db.Exec(`UPDATE updates SET status='applying', by=?, detail='', updated_at=? WHERE id=? AND status IN ('pending','failed','rolled_back')`,
-		by, now(), id)
+// ClaimForApply atomically moves an update to applying, so a double click (or
+// Discord + web UI at once) can't run it twice. override = before cooldown.
+func (s *Store) ClaimForApply(id int64, by string, override bool) (bool, error) {
+	res, err := s.db.Exec(`UPDATE updates SET status='applying', by=?, detail='', updated_at=?,
+  approved_by=CASE WHEN approved_by='' THEN ? ELSE approved_by END,
+  approved_at=CASE WHEN approved_at='' THEN ? ELSE approved_at END,
+  override=?
+WHERE id=? AND status IN ('pending','approved','failed','rolled_back')`,
+		by, now(), by, now(), override, id)
 	if err != nil {
 		return false, err
 	}
 	n, _ := res.RowsAffected()
 	return n == 1, nil
+}
+
+// MarkApproved queues an update to apply once its cooldown ends.
+func (s *Store) MarkApproved(id int64, by string) (bool, error) {
+	res, err := s.db.Exec(`UPDATE updates SET status='approved', approved_by=?, approved_at=?, by=?, detail='', updated_at=?
+WHERE id=? AND status IN ('pending','failed','rolled_back')`, by, now(), by, now(), id)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+func (s *Store) SetDeployedDigest(id int64, digest string) error {
+	_, err := s.db.Exec(`UPDATE updates SET deployed_digest=? WHERE id=?`, digest, id)
+	return err
+}
+
+// PinDigest records the digest a (legacy) row will deploy, keeping its clock.
+func (s *Store) PinDigest(id int64, digest string) error {
+	_, err := s.db.Exec(`UPDATE updates SET to_digest=? WHERE id=?`, digest, id)
+	return err
+}
+
+// DueUpdates returns rows waiting to be applied by themselves once their
+// cooldown is over: approved ones, and pending auto-updates.
+func (s *Store) DueUpdates() ([]*Update, error) {
+	rows, err := s.db.Query(`SELECT ` + updCols + ` FROM updates WHERE status='approved' OR (status='pending' AND auto=1) ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Update
+	for rows.Next() {
+		u, err := scanUpdate(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// FindOpenByTag returns an open row for key moving image -> toTag, whatever
+// its digest (used to notice a tag being re-pushed during its cooldown).
+func (s *Store) FindOpenByTag(key, image, toTag string) (*Update, error) {
+	return scanUpdate(s.db.QueryRow(`SELECT `+updCols+` FROM updates WHERE key=? AND image=? AND to_tag=?
+AND status IN ('pending','approved','notify','failed','rolled_back') AND kind!='digest' ORDER BY id DESC LIMIT 1`, key, image, toTag))
 }
 
 func (s *Store) GetUpdate(id int64) (*Update, error) {
@@ -187,7 +262,7 @@ func (s *Store) FindUpdate(key, image, toTag, toDigest string, statuses ...strin
 
 // OpenUpdates returns pending/notify/failed rows, newest first. key "" = all.
 func (s *Store) OpenUpdates(key string) ([]*Update, error) {
-	q := `SELECT ` + updCols + ` FROM updates WHERE status IN ('pending','notify','failed','rolled_back','applying')`
+	q := `SELECT ` + updCols + ` FROM updates WHERE status IN ('pending','approved','notify','failed','rolled_back','applying')`
 	args := []any{}
 	if key != "" {
 		q += ` AND key=?`
@@ -239,8 +314,8 @@ func (s *Store) IsSkipped(key, version string) bool {
 
 func (s *Store) GetOverride(key string) Override {
 	o := Override{Key: key}
-	err := s.db.QueryRow(`SELECT policy, auto_level, track, tag_pattern, release_repo FROM overrides WHERE key=?`, key).
-		Scan(&o.Policy, &o.AutoLevel, &o.Track, &o.TagPattern, &o.ReleaseRepo)
+	err := s.db.QueryRow(`SELECT policy, auto_level, track, tag_pattern, release_repo, cooldown FROM overrides WHERE key=?`, key).
+		Scan(&o.Policy, &o.AutoLevel, &o.Track, &o.TagPattern, &o.ReleaseRepo, &o.Cooldown)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Override{Key: key}
 	}
@@ -252,10 +327,10 @@ func (s *Store) SetOverride(o Override) error {
 		_, err := s.db.Exec(`DELETE FROM overrides WHERE key=?`, o.Key)
 		return err
 	}
-	_, err := s.db.Exec(`INSERT INTO overrides(key,policy,auto_level,track,tag_pattern,release_repo) VALUES(?,?,?,?,?,?)
+	_, err := s.db.Exec(`INSERT INTO overrides(key,policy,auto_level,track,tag_pattern,release_repo,cooldown) VALUES(?,?,?,?,?,?,?)
 ON CONFLICT(key) DO UPDATE SET policy=excluded.policy, auto_level=excluded.auto_level, track=excluded.track,
-  tag_pattern=excluded.tag_pattern, release_repo=excluded.release_repo`,
-		o.Key, o.Policy, o.AutoLevel, o.Track, o.TagPattern, o.ReleaseRepo)
+  tag_pattern=excluded.tag_pattern, release_repo=excluded.release_repo, cooldown=excluded.cooldown`,
+		o.Key, o.Policy, o.AutoLevel, o.Track, o.TagPattern, o.ReleaseRepo, o.Cooldown)
 	return err
 }
 
@@ -281,4 +356,79 @@ func (s *Store) RecentEvents(limit int) ([]Event, error) {
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// ---- settings file (survives losing the database) ----
+
+type SkippedVersion struct {
+	Key     string `json:"key"`
+	Version string `json:"version"`
+	At      string `json:"at"`
+}
+
+type SettingsFile struct {
+	Note      string           `json:"_note"`
+	Host      string           `json:"host"`
+	Saved     string           `json:"saved"`
+	Overrides []Override       `json:"overrides"`
+	Skipped   []SkippedVersion `json:"skipped"`
+}
+
+func (s *Store) ExportSettings(host string) (*SettingsFile, error) {
+	f := &SettingsFile{Note: "Mr-DNA per-container settings and skipped versions. Re-imported automatically if the database is empty.",
+		Host: host, Saved: now(), Overrides: []Override{}, Skipped: []SkippedVersion{}}
+	rows, err := s.db.Query(`SELECT key, policy, auto_level, track, tag_pattern, release_repo, cooldown FROM overrides ORDER BY key`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var o Override
+		if err := rows.Scan(&o.Key, &o.Policy, &o.AutoLevel, &o.Track, &o.TagPattern, &o.ReleaseRepo, &o.Cooldown); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		f.Overrides = append(f.Overrides, o)
+	}
+	rows.Close()
+	rows, err = s.db.Query(`SELECT key, version, at FROM skipped ORDER BY key, version`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k SkippedVersion
+		if err := rows.Scan(&k.Key, &k.Version, &k.At); err != nil {
+			return nil, err
+		}
+		f.Skipped = append(f.Skipped, k)
+	}
+	return f, rows.Err()
+}
+
+// SettingsEmpty is true for a fresh database (nothing saved, nothing skipped).
+func (s *Store) SettingsEmpty() bool {
+	var n int
+	_ = s.db.QueryRow(`SELECT (SELECT COUNT(*) FROM overrides) + (SELECT COUNT(*) FROM skipped)`).Scan(&n)
+	return n == 0
+}
+
+func (s *Store) ImportSettings(f *SettingsFile) error {
+	for _, o := range f.Overrides {
+		if o.Key == "" {
+			continue
+		}
+		if err := s.SetOverride(o); err != nil {
+			return err
+		}
+	}
+	for _, k := range f.Skipped {
+		at := k.At
+		if at == "" {
+			at = now()
+		}
+		if _, err := s.db.Exec(`INSERT OR IGNORE INTO skipped(key,version,at) VALUES(?,?,?)`, k.Key, k.Version, at); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -22,11 +22,12 @@ async function post(url, body) {
 document.addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-post]");
   if (!btn || btn.disabled) return;
+  if (btn.dataset.confirm && !confirm(btn.dataset.confirm)) return;
   btn.disabled = true;
   try {
     const r = await post(btn.dataset.post);
     toast(r.ok || "done");
-    setTimeout(() => location.reload(), btn.dataset.post === "/api/check" ? 4000 : 1500);
+    setTimeout(() => location.reload(), btn.dataset.post === "/api/check" ? 4000 : 2500);
   } catch (err) {
     toast(err.message, true);
     btn.disabled = false;
@@ -35,7 +36,7 @@ document.addEventListener("click", async (e) => {
 
 async function saveSettings(form, reset) {
   const body = { Key: form.dataset.key };
-  for (const f of ["Policy", "AutoLevel", "Track", "TagPattern", "ReleaseRepo"]) {
+  for (const f of ["Policy", "AutoLevel", "Track", "TagPattern", "ReleaseRepo", "Cooldown"]) {
     body[f] = reset ? "" : form.elements[f].value.trim();
   }
   try {

@@ -48,6 +48,8 @@ func main() {
 		notes: NewNotesFetcher(cfg.GitHubToken), lastErr: map[string]string{}, selfID: detectSelf(),
 	}
 
+	app.restoreSettingsFile()
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -71,6 +73,11 @@ func main() {
 	if _, err := sched.AddFunc(cfg.Schedule, func() { app.Check(ctx, "schedule") }); err != nil {
 		log.Fatalf("MRDNA_SCHEDULE %q: %v", cfg.Schedule, err)
 	}
+	// Approved updates and auto-updates apply as soon as their cooldown ends,
+	// not only at the next full check.
+	if _, err := sched.AddFunc("@every 15m", func() { app.ProcessDue(ctx) }); err != nil {
+		log.Fatalf("cooldown ticker: %v", err)
+	}
 	sched.Start()
 	defer sched.Stop()
 
@@ -80,8 +87,8 @@ func main() {
 	}
 	srv := &http.Server{Addr: cfg.Listen, Handler: web.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
-		log.Printf("Mr-DNA %s on host %q: web UI %s, schedule %q, default policy %s (auto ≤ %s)",
-			version, cfg.HostName, cfg.Listen, cfg.Schedule, cfg.DefaultPolicy, cfg.DefaultAuto)
+		log.Printf("Mr-DNA %s on host %q: web UI %s, schedule %q, default policy %s (auto ≤ %s), cooldown %s, settings file %s",
+			version, cfg.HostName, cfg.Listen, cfg.Schedule, cfg.DefaultPolicy, cfg.DefaultAuto, fmtCooldown(cfg.Cooldown), cfg.SettingsFile)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("http: %v", err)
 		}

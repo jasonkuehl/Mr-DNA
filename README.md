@@ -15,6 +15,8 @@ if it isn't.
 | **Explains** | release notes from GitHub / Gitea releases, covering every release between your version and the new one |
 | **Applies** | compose services: edits the `image:` tag in your compose file, then `pull` + `up -d`. Plain containers: recreated with the same config |
 | **Protects** | health-gated: on failure it restores the old version and alerts Discord with the last 20 log lines |
+| **Waits** | supply-chain cooldown: a new release waits 7 days before it can apply, even once approved. **Update now** overrides it |
+| **Pins** | deploys the exact digest you reviewed; a tag re-pushed during the cooldown is caught, flagged and restarts the clock |
 | **Shows** | LAN web UI per host: containers, open updates, policy overrides, history, log |
 
 ## Quick start (one host)
@@ -31,6 +33,10 @@ bot token and channel.
 
 ### Volumes that matter
 
+* **`./data`** (bind mount next to `docker-compose.yml`): `mrdna.db` plus `mrdna-settings.json`.
+  Back this folder up. The JSON file holds every setting saved in the UI and every skipped
+  version. If the database is ever missing, Mr-DNA re-imports it on startup ("restored N
+  container settings…" in the log).
 * **Docker socket**: `/var/run/docker.sock`. On rootless hosts (docker-runner, UID 3010) use
   `/run/user/3010/docker.sock:/var/run/docker.sock` and add `user: "3010:3010"`.
 * **Compose stacks at the same path as on the host.** Compose labels record host paths, and
@@ -39,6 +45,28 @@ bot token and channel.
   folder to mount when you approve.
 * **Private registries** (optional): `~/.docker/config.json:/root/.docker/config.json:ro`
   after `docker login git.yolo.fail`.
+
+## Supply chain: cooldown + digest pinning
+
+Most poisoned-image and hijacked-release incidents are caught and pulled within days, so new
+versions sit in quarantine first.
+
+* **Cooldown** (`MRDNA_COOLDOWN`, default `7d`; per container in Settings or the `mrdna.cooldown`
+  label). The clock starts when **Mr-DNA first sees the digest**. Registry and image timestamps are
+  set by whoever pushed, so they aren't trusted.
+* **Approve** during the cooldown queues the update (status *approved*). It applies by itself
+  when the cooldown ends. A 15-minute ticker handles this, so you don't wait for the nightly check.
+* **⚡ Update now** is the override: it applies immediately and is recorded on the update
+  (*override*, who, when) and in the log as `COOLDOWN OVERRIDE`.
+* **Auto** policies also respect the cooldown. An auto-update is announced, waits out its cooldown,
+  then applies. Skip or Update now still work while it waits.
+* **Digest pinning.** Every offer records the digest the registry served when it was found. The
+  update pulls **that digest** (never the tag), tags it locally, runs compose with `--pull never`,
+  and after the health check confirms the running container has that digest. If it doesn't, the
+  update rolls back.
+* **Re-pushed tags.** If a version tag starts pointing at different content during its cooldown,
+  the pending/approved update is retired with a ⚠️ supply-chain warning in Discord and the log.
+  The new content gets its own row and a fresh cooldown, and needs approving again.
 
 ## Policies
 
@@ -84,6 +112,7 @@ services:
 | `mrdna.track` | `both` (default) · `digest` · `tags` |
 | `mrdna.tag-pattern` | regex that candidate tags must match |
 | `mrdna.release-repo` | `owner/repo` (GitHub) or a full URL (GitHub/Gitea) |
+| `mrdna.cooldown` | `7d`, `3d`, `36h`, `0` |
 
 ### How versions are compared
 
@@ -150,12 +179,24 @@ All settings live in [.env.example](.env.example). The main ones:
 | `MRDNA_DEFAULT_AUTO_LEVEL` | `patch` | for `auto` without a label |
 | `MRDNA_HEALTH_TIMEOUT` / `MRDNA_STABLE_FOR` | `3m` / `20s` | |
 | `MRDNA_CLEANUP` | `false` | delete the old image after a healthy update |
+| `MRDNA_COOLDOWN` | `7d` | how long a new release waits; `0` turns it off |
+| `MRDNA_SETTINGS_FILE` | `/data/mrdna-settings.json` | settings backup, re-imported into an empty DB |
 | `DISCORD_BOT_TOKEN` / `DISCORD_CHANNEL_ID` | – | both or neither |
 | `DISCORD_MENTION` | – | e.g. `<@id>` or `@here`, prepended to failures |
 | `DISCORD_ALLOWED_USERS` | anyone | comma-separated user IDs |
 | `GITHUB_TOKEN` | – | raises the release-notes API limit from 60 to 5000/h; needs no scopes |
 | `MRDNA_UI_PASSWORD` | – | blank = read-only UI |
 | `MRDNA_PUBLIC_URL` | – | links from Discord to `/update/<id>` |
+
+## Moving from the named volume (first installs before ./data)
+
+```bash
+docker compose down
+mkdir -p data
+docker run --rm -v mr-dna_mr-dna-data:/from -v "$PWD/data":/to alpine cp -a /from/. /to/
+docker compose up -d          # same settings and history, now in ./data
+docker volume rm mr-dna_mr-dna-data   # once you're happy
+```
 
 ## Development
 

@@ -71,6 +71,7 @@ func kindColor(kind string) int {
 }
 
 func (d *Discord) embed(u *Update, t *Target) *discordgo.MessageEmbed {
+	d.app.fillReady(u)
 	e := &discordgo.MessageEmbed{
 		Title:     fmt.Sprintf("🧬 [%s] %s: %s", d.host, u.Key, u.Label()),
 		Color:     kindColor(u.Kind),
@@ -100,7 +101,27 @@ func (d *Discord) embed(u *Update, t *Target) *discordgo.MessageEmbed {
 	if u.NotesURL != "" {
 		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Release notes", Value: u.NotesURL})
 	}
+	if u.ToDigest != "" {
+		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Pinned digest", Value: "`" + shortDigest(u.ToDigest) + "`", Inline: true})
+	}
+	if !u.ReadyAt.IsZero() {
+		cd := fmt.Sprintf("<t:%d:f> (<t:%d:R>)", u.ReadyAt.Unix(), u.ReadyAt.Unix())
+		if !time.Now().Before(u.ReadyAt) {
+			cd = "✅ done (ended <t:" + fmt.Sprint(u.ReadyAt.Unix()) + ":R>)"
+		}
+		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Cooldown", Value: cd, Inline: true})
+	}
+	if u.Override {
+		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "⚡ Override", Value: "Applied before the cooldown ended (by " + u.By + ")"})
+	}
 	switch u.Status {
+	case "pending":
+		if u.Auto && time.Now().Before(u.ReadyAt) {
+			e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Status", Value: "🤖 Auto-update queued: applies when the cooldown ends. Skip it, or Update now."})
+		}
+	case "approved":
+		e.Color = colDigest
+		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Status", Value: fmt.Sprintf("👍 Approved by %s: applies by itself <t:%d:R>", u.ApprovedBy, u.ReadyAt.Unix())})
 	case "applying":
 		e.Color = colWarn
 		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Status", Value: "⏳ Updating… (by " + u.By + ")"})
@@ -131,24 +152,34 @@ func (d *Discord) embed(u *Update, t *Target) *discordgo.MessageEmbed {
 
 func (d *Discord) buttons(u *Update) []discordgo.MessageComponent {
 	var row []discordgo.MessageComponent
+	cooling := time.Now().Before(u.ReadyAt)
 	switch u.Status {
 	case "pending", "failed", "rolled_back":
 		label := "Approve"
-		if u.Status != "pending" {
+		switch {
+		case u.Status != "pending":
 			label = "Retry"
+		case cooling:
+			label = "Approve (after cooldown)"
 		}
-		row = append(row,
-			discordgo.Button{Label: label, Style: discordgo.SuccessButton, CustomID: d.cid("approve", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "✅"}},
-			discordgo.Button{Label: "Skip version", Style: discordgo.SecondaryButton, CustomID: d.cid("skip", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "⏭️"}},
-		)
-		if u.Kind != "major" {
+		row = append(row, discordgo.Button{Label: label, Style: discordgo.SuccessButton, CustomID: d.cid("approve", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "✅"}})
+		if cooling {
+			row = append(row, discordgo.Button{Label: "Update now", Style: discordgo.DangerButton, CustomID: d.cid("now", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "⚡"}})
+		}
+		row = append(row, discordgo.Button{Label: "Skip version", Style: discordgo.SecondaryButton, CustomID: d.cid("skip", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "⏭️"}})
+		if u.Kind != "major" && !u.Auto {
 			row = append(row, discordgo.Button{Label: "Approve + auto from now", Style: discordgo.PrimaryButton,
 				CustomID: d.cid("auto", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "🤖"}})
 		}
+	case "approved":
+		row = append(row,
+			discordgo.Button{Label: "Update now", Style: discordgo.DangerButton, CustomID: d.cid("now", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "⚡"}},
+			discordgo.Button{Label: "Skip version", Style: discordgo.SecondaryButton, CustomID: d.cid("skip", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "⏭️"}},
+		)
 	case "notify":
 		row = append(row, discordgo.Button{Label: "Skip version", Style: discordgo.SecondaryButton, CustomID: d.cid("skip", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "⏭️"}})
 	}
-	if u.Notes != "" && (u.Status == "pending" || u.Status == "notify" || u.Status == "failed" || u.Status == "rolled_back") {
+	if u.Notes != "" && (u.Status == "pending" || u.Status == "approved" || u.Status == "notify" || u.Status == "failed" || u.Status == "rolled_back") {
 		row = append(row, discordgo.Button{Label: "Notes", Style: discordgo.SecondaryButton, CustomID: d.cid("notes", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "📜"}})
 	}
 	if len(row) == 0 {
@@ -159,6 +190,7 @@ func (d *Discord) buttons(u *Update) []discordgo.MessageComponent {
 
 // Post sends a new message for u and returns its ID.
 func (d *Discord) Post(u *Update, t *Target, content string) (string, error) {
+	d.app.fillReady(u)
 	m, err := d.s.ChannelMessageSendComplex(d.channel, &discordgo.MessageSend{
 		Content:    content,
 		Embeds:     []*discordgo.MessageEmbed{d.embed(u, t)},
@@ -175,6 +207,7 @@ func (d *Discord) Refresh(u *Update, t *Target) error {
 	if u.DiscordMsg == "" {
 		return nil
 	}
+	d.app.fillReady(u)
 	embeds := []*discordgo.MessageEmbed{d.embed(u, t)}
 	comps := d.buttons(u)
 	_, err := d.s.ChannelMessageEditComplex(&discordgo.MessageEdit{ID: u.DiscordMsg, Channel: d.channel, Embeds: &embeds, Components: &comps})
@@ -247,21 +280,27 @@ func (d *Discord) onInteraction(s *discordgo.Session, i *discordgo.InteractionCr
 			Type: discordgo.InteractionResponseChannelMessageWithSource,
 			Data: &discordgo.InteractionResponseData{Embeds: []*discordgo.MessageEmbed{e}, Flags: discordgo.MessageFlagsEphemeral},
 		})
-	case "approve", "skip", "auto":
+	case "approve", "now", "skip", "auto":
 		// Ack within Discord's 3 s window; the message itself is edited by notifyResult.
 		_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{Type: discordgo.InteractionResponseDeferredMessageUpdate})
 		var err error
+		msg := ""
 		switch action {
 		case "approve":
-			err = d.app.Approve(id, who)
+			msg, err = d.app.Approve(id, who, false)
+		case "now":
+			msg, err = d.app.Approve(id, who, true)
 		case "skip":
 			err = d.app.SkipVersion(id, who)
 		case "auto":
-			err = d.app.SetAutoFromNow(id, who)
+			msg, err = d.app.SetAutoFromNow(id, who)
 		}
 		if err != nil {
+			msg = "⚠️ " + err.Error()
+		}
+		if msg != "" {
 			_, _ = s.FollowupMessageCreate(i.Interaction, true, &discordgo.WebhookParams{
-				Content: "⚠️ " + err.Error(), Flags: discordgo.MessageFlagsEphemeral,
+				Content: msg, Flags: discordgo.MessageFlagsEphemeral,
 			})
 		}
 	}
