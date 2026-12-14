@@ -27,6 +27,10 @@ concurrency:
 env:
   REGISTRY: git.yolo.fail
   IMAGE: git.yolo.fail/invader/mr-dna
+  # Also published here when the GHCR_TOKEN secret exists (a GitHub classic
+  # personal access token with write:packages; GHCR doesn't take fine-grained ones).
+  GHCR_USER: jasonkuehl
+  GHCR_IMAGE: ghcr.io/jasonkuehl/mr-dna
 
 jobs:
   ci:
@@ -78,22 +82,30 @@ jobs:
         if: (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         uses: https://git.yolo.fail/actions/docker-setup-buildx-action@v4
 
-      - name: Push to Gitea registry (linux/amd64 + linux/arm64)
+      - name: Push to Gitea registry + GHCR (linux/amd64 + linux/arm64)
         if: (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         env:
           REGISTRY_USER: ${{ github.repository_owner }}
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
         run: |
           if [ -z "$REGISTRY_TOKEN" ]; then
             echo "::error::the REGISTRY_TOKEN Actions secret is not set"; exit 1
           fi
           echo "$REGISTRY_TOKEN" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
           short=${GITHUB_SHA::12}
+          tags=(-t "$IMAGE:$short" -t "$IMAGE:latest")
+          if [ -n "$GHCR_TOKEN" ]; then
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            tags+=(-t "$GHCR_IMAGE:$short" -t "$GHCR_IMAGE:latest")
+          else
+            echo "GHCR_TOKEN secret not set: publishing to $REGISTRY only"
+          fi
           docker buildx build --platform linux/amd64,linux/arm64 \
             --build-arg VERSION="$short" \
             --cache-from "type=registry,ref=$IMAGE:buildcache" \
             --cache-to "type=registry,ref=$IMAGE:buildcache,mode=max" \
-            -t "$IMAGE:$short" -t "$IMAGE:latest" --push .
+            "${tags[@]}" --push .
           docker buildx imagetools inspect "$IMAGE:$short"
 
       # The arm64 image actually runs: binary, docker CLI and compose plugin
@@ -139,4 +151,5 @@ jobs:
         if: always()
         run: |
           docker logout "$REGISTRY" >/dev/null 2>&1 || true
+          docker logout ghcr.io >/dev/null 2>&1 || true
           docker image rm -f "$IMAGE:$TAG" "$IMAGE:${GITHUB_SHA::12}" >/dev/null 2>&1 || true

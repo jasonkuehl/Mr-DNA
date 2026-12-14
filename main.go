@@ -29,6 +29,10 @@ func main() {
 		healthcheck()
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "hash-password" {
+		hashPasswordCmd()
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "selfcheck" {
 		selfcheckCmd()
 		return

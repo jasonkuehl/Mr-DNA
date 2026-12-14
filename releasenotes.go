@@ -2,7 +2,7 @@ package main
 
 // Release notes: find the image's source repo (OCI label, legacy label-schema
 // label, or the mrdna.release-repo override), then read its releases from the
-// GitHub API, or the Gitea API for self-hosted forges like git.yolo.fail.
+// GitHub API, or the Gitea API for self-hosted Gitea / Forgejo forges.
 
 import (
 	"context"

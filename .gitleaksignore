@@ -1,0 +1,5 @@
+# Fake credentials used as redaction test data in security_test.go (commit 60b12bc).
+# Not real secrets; the current tests build these strings at runtime instead.
+60b12bc948105ad7be47084c905d8b9e1683dea2:security_test.go:jwt:134
+60b12bc948105ad7be47084c905d8b9e1683dea2:security_test.go:generic-api-key:133
+60b12bc948105ad7be47084c905d8b9e1683dea2:security_test.go:generic-api-key:140

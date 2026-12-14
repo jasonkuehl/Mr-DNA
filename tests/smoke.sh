@@ -79,4 +79,9 @@ echo "ok: bad logins lock the client out (429), even with the right password"
 docker logs "$A" 2>&1 | grep -q "locked out" || { echo "FAIL: lockout not logged"; docker logs "$A"; exit 1; }
 echo "ok: lockout is logged"
 
+h=$(printf 'a-long-test-password\n' | docker run --rm -i "$IMAGE" hash-password 2>/dev/null)
+# shellcheck disable=SC2016 # the $ signs are literal: a bcrypt prefix
+[[ "$h" == '$2a$12$'* ]] || { echo "FAIL: hash-password printed no bcrypt hash: $h"; exit 1; }
+echo "ok: hash-password prints a bcrypt hash"
+
 echo "SMOKE PASS"

@@ -244,9 +244,13 @@ func securityWarnings(cfg *Config) []string {
 		out = append(out, "No web UI login configured, so the UI is read-only and visible to anyone who can reach it. Set MRDNA_UI_USERS (or MRDNA_UI_PASSWORD).")
 	}
 	for _, u := range cfg.UIUsers {
-		if !u.isHash && len(u.secret) < 12 {
+		if u.isHash {
+			continue
+		}
+		if len(u.secret) < 12 {
 			out = append(out, "User \""+u.name+"\" has a short password (under 12 characters).")
 		}
+		out = append(out, "User \""+u.name+"\"'s password is stored in plain text: store a bcrypt hash instead (`docker exec -it mr-dna mr-dna hash-password`).")
 	}
 	if cfg.DiscordToken != "" && len(cfg.DiscordUsers) == 0 {
 		out = append(out, "DISCORD_ALLOWED_USERS is empty: anyone who can see the Discord channel can approve updates and override cooldowns.")

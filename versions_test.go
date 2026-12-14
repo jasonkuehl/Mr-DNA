@@ -125,7 +125,7 @@ func TestSourceRepo(t *testing.T) {
 		"git@github.com:owner/repo.git":                    "github.com/owner/repo",
 		"https://github.com/foo/bar/tree/main/docker":      "github.com/foo/bar",
 		"traefik/traefik":                                  "github.com/traefik/traefik",
-		"https://git.yolo.fail/invader/adhd-task-list":     "git.yolo.fail/invader/adhd-task-list",
+		"https://git.example.com/me/some-app":              "git.example.com/me/some-app",
 	}
 	for in, want := range cases {
 		h, o, r, ok := SourceRepo(in)

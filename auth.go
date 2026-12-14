@@ -5,17 +5,21 @@ package main
 // X-Forwarded-For from configured reverse proxies.
 
 import (
+	"bufio"
 	"crypto/sha256"
 	"crypto/subtle"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/term"
 )
 
 type uiUser struct {
@@ -200,4 +204,47 @@ func (a *Auth) Success(ip string) {
 	a.mu.Lock()
 	delete(a.fails, ip)
 	a.mu.Unlock()
+}
+
+// hashPasswordCmd implements `mr-dna hash-password`: reads a password (without
+// echo on a terminal, else one line from stdin) and prints its bcrypt hash
+// for MRDNA_UI_PASSWORD / MRDNA_UI_USERS.
+func hashPasswordCmd() {
+	var pw []byte
+	var err error
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		fmt.Fprint(os.Stderr, "Password: ")
+		pw, err = term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(os.Stderr)
+		if err == nil {
+			fmt.Fprint(os.Stderr, "Again: ")
+			again, err2 := term.ReadPassword(int(os.Stdin.Fd()))
+			fmt.Fprintln(os.Stderr)
+			if err2 != nil || string(again) != string(pw) {
+				fmt.Fprintln(os.Stderr, "passwords don't match")
+				os.Exit(1)
+			}
+		}
+	} else {
+		line, rerr := bufio.NewReader(os.Stdin).ReadString('\n')
+		if rerr != nil && rerr != io.EOF {
+			err = rerr
+		}
+		pw = []byte(strings.TrimRight(line, "\r\n"))
+	}
+	if err != nil || len(pw) == 0 {
+		fmt.Fprintln(os.Stderr, "no password given")
+		os.Exit(1)
+	}
+	if len(pw) < 12 {
+		fmt.Fprintln(os.Stderr, "warning: under 12 characters; a longer one is much harder to guess")
+	}
+	h, err := bcrypt.GenerateFromPassword(pw, 12)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Println(string(h))
+	fmt.Fprintln(os.Stderr, "Put it in .env in single quotes (compose would expand the $ signs otherwise):")
+	fmt.Fprintf(os.Stderr, "  MRDNA_UI_PASSWORD='%s'\n", h)
 }

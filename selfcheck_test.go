@@ -21,8 +21,8 @@ func TestDockerHostResolution(t *testing.T) {
 	if h := dockerHost(); h != "tcp://proxy:2375" {
 		t.Errorf("DOCKER_HOST = %s", h)
 	}
-	t.Setenv("MRDNA_DOCKER_SOCK", "/run/user/3010/docker.sock")
-	if h := dockerHost(); h != "unix:///run/user/3010/docker.sock" {
+	t.Setenv("MRDNA_DOCKER_SOCK", "/run/user/1001/docker.sock")
+	if h := dockerHost(); h != "unix:///run/user/1001/docker.sock" {
 		t.Errorf("MRDNA_DOCKER_SOCK should win over DOCKER_HOST, got %s", h)
 	}
 	t.Setenv("MRDNA_DOCKER_HOST", "tcp://socket-proxy:2375")

@@ -2,7 +2,7 @@ package main
 
 // Registry lookups via go-containerregistry. Credentials come from the Docker
 // config.json keychain ($DOCKER_CONFIG, mount ~/.docker read-only), so private
-// registries like git.yolo.fail work the same way `docker pull` does.
+// registries (a self-hosted Gitea, Harbor, GHCR...) work the same way `docker pull` does.
 
 import (
 	"context"

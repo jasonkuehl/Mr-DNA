@@ -4,7 +4,8 @@
 # docker-compose.override.yml; copy docker-compose.override.example.yml.
 services:
   mr-dna:
-    image: git.yolo.fail/invader/mr-dna:latest
+    # MRDNA_IMAGE in .env to use your own build or registry mirror.
+    image: ${MRDNA_IMAGE:-ghcr.io/jasonkuehl/mr-dna:latest}
     build: .
     container_name: mr-dna
     restart: unless-stopped
@@ -13,7 +14,7 @@ services:
     # (needed to edit compose files owned by other users). Set PUID/PGID to
     # the owner of your stacks (and DOCKER_GID to the docker socket's group on
     # rootful hosts) to run with no capabilities at all; on rootless Docker,
-    # PUID/PGID = the rootless user (e.g. 3010) and DOCKER_GID can stay unset.
+    # PUID/PGID = the rootless user (e.g. 1001) and DOCKER_GID can stay unset.
     user: "${PUID:-0}:${PGID:-0}"
     group_add:
       - "${DOCKER_GID:-0}"

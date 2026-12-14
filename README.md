@@ -2,7 +2,7 @@
 
 # Mr-DNA
 
-A self-hosted Docker image updater for the homelab, built to replace the unmaintained Watchtower.
+A self-hosted Docker image updater for homelabs, built to replace the unmaintained Watchtower.
 Run one container per Docker host. It finds new image versions, posts them to Discord with
 **Approve / Skip / Notes** buttons, applies updates through `docker compose` (or recreates plain
 containers the way Watchtower did), waits for the new container to be healthy, and **rolls back**
@@ -22,8 +22,9 @@ if it isn't.
 ## Quick start (one host)
 
 ```bash
-git clone ssh://git@git.yolo.fail:2222/invader/Mr-DNA.git && cd Mr-DNA
-cp .env.example .env        # set MRDNA_HOST_NAME, MRDNA_STACKS_DIR, MRDNA_UI_PASSWORD, Discord
+git clone https://github.com/jasonkuehl/Mr-DNA.git && cd Mr-DNA
+cp .env.example .env && chmod 600 .env   # set MRDNA_HOST_NAME, MRDNA_STACKS_DIR, Discord
+docker run --rm -it ghcr.io/jasonkuehl/mr-dna hash-password   # paste the hash into MRDNA_UI_PASSWORD (single quotes)
 docker compose up -d        # UI on :8120
 ```
 
@@ -51,8 +52,8 @@ Typical setups:
   except `DAC_OVERRIDE`, which lets it edit compose files owned by other users.
 * **Rootful, no capabilities at all:** `PUID`/`PGID` = owner of the stacks, `DOCKER_GID` = the
   socket's group, and `sudo chown -R $PUID:$PGID data`.
-* **Rootless Docker** (e.g. docker-runner, UID 3010): `PUID=3010`, `PGID=3010`,
-  `DOCKER_SOCK=/run/user/3010/docker.sock`.
+* **Rootless Docker** (e.g. a `dockeruser` with UID 1001): `PUID=1001`, `PGID=1001`,
+  `DOCKER_SOCK=/run/user/1001/docker.sock`.
 
 ### Self-check
 
@@ -257,7 +258,9 @@ All settings live in [.env.example](.env.example). The main ones:
 
 Mr-DNA holds the Docker socket, which is root on the host, so treat its UI like SSH:
 
-* **Set a UI password** (or `MRDNA_UI_USERS` with bcrypt hashes). Without one the UI is read-only.
+* **Set a UI password, as a bcrypt hash** (`mr-dna hash-password`; `MRDNA_UI_USERS` for more
+  users). Without one the UI is read-only. Keep `.env` at `chmod 600`, or move secrets to files
+  with the `*_FILE` variables (Docker secrets).
   Bad logins lock the client IP out for 15 minutes after 10 tries.
 * **Set `DISCORD_ALLOWED_USERS`.** Without it anyone who can see the channel can approve updates.
   Button presses are only accepted from the configured channel.
@@ -294,7 +297,14 @@ tests/smoke.sh mr-dna:dev           # what CI runs against the built image
 There is no Docker SDK dependency: `docker.go` talks to the Engine API (v1.44, Docker 25+) over the
 socket. The other modules are go-containerregistry (registry), discordgo, robfig/cron, and
 modernc sqlite (pure Go, so `CGO_ENABLED=0`).
-CI (`.gitea/workflows/ci.yml`, homelab-runner) runs hadolint → build → smoke test, then pushes
-`git.yolo.fail/invader/mr-dna:latest` + `:<sha>` on `main`.
+CI runs on Gitea Actions (`.gitea/workflows/ci.yml`): hadolint, shellcheck, compose validation,
+build (with `go vet` and the tests), smoke test, then a linux/amd64 + linux/arm64 image is
+published as `:latest` and `:<sha>` to `ghcr.io/jasonkuehl/mr-dna` (and the author's Gitea
+registry) on `main`, plus a weekly rebuild for base-image fixes. Security problems: see
+[SECURITY.md](SECURITY.md).
 
 The mascot is an original design: a smiling double helix with a wrench, standing on a shipping container.
+
+*Mr-DNA is a fan-named hobby project with a Jurassic Park theme. It is not affiliated with, endorsed
+by, or sponsored by Universal Pictures, Amblin Entertainment or the Jurassic Park franchise; their
+names and characters are their trademarks. No artwork, audio or text from the films is used.*

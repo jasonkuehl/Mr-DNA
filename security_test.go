@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -128,16 +129,21 @@ func TestAuthMiddleware(t *testing.T) {
 }
 
 func TestRedact(t *testing.T) {
+	// Fake credentials, assembled at runtime so secret scanners (gitleaks,
+	// GitHub push protection) don't mistake the test data for real leaks.
+	jwt := "eyJhbGciOiJIUzI1NiJ9" + "." + "eyJzdWIiOiIxMjM0NTY3ODkwIn0" + "." + "dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+	ghTok := "gh" + "p_" + "abcdefghijklmnopqrstuvwxyz0123456789"
+	dbPw, apiKey := "super"+"secret123", "abc123"+"def456"
 	in := strings.Join([]string{
-		"DB_PASSWORD=supersecret123",
-		`api_key: "abc123def456"`,
-		"Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+		"DB_PASSWORD=" + dbPw,
+		"api_key: \"" + apiKey + "\"",
+		"Authorization: Bearer " + jwt,
 		"connecting to postgres://app:hunter2@db:5432/app",
-		"token ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+		"token " + ghTok,
 		"listening on :8080 (healthy)",
 	}, "\n")
 	out := redact(in)
-	for _, leak := range []string{"supersecret123", "abc123def456", "eyJhbGciOiJIUzI1NiJ9", "hunter2", "ghp_abcdef"} {
+	for _, leak := range []string{dbPw, apiKey, jwt[:20], "hunter2", ghTok[:10]} {
 		if strings.Contains(out, leak) {
 			t.Errorf("leaked %q in:\n%s", leak, out)
 		}
@@ -161,5 +167,36 @@ func TestForgeAllowlist(t *testing.T) {
 	}
 	if !strings.Contains(n.Text, "MRDNA_FORGE_HOSTS") {
 		t.Errorf("expected a hint about MRDNA_FORGE_HOSTS, got %q", n.Text)
+	}
+}
+
+func TestSecretEnvFile(t *testing.T) {
+	f := t.TempDir() + "/tok"
+	_ = os.WriteFile(f, []byte("s3cret-from-file\n"), 0o600)
+	t.Setenv("DISCORD_BOT_TOKEN", "")
+	t.Setenv("DISCORD_BOT_TOKEN_FILE", f)
+	if v, err := secretEnv("DISCORD_BOT_TOKEN"); err != nil || v != "s3cret-from-file" {
+		t.Fatalf("got %q, %v", v, err)
+	}
+	t.Setenv("DISCORD_BOT_TOKEN", "inline")
+	if _, err := secretEnv("DISCORD_BOT_TOKEN"); err == nil {
+		t.Fatal("both K and K_FILE set should be an error")
+	}
+	t.Setenv("DISCORD_BOT_TOKEN", "")
+	t.Setenv("DISCORD_BOT_TOKEN_FILE", f+".missing")
+	if _, err := secretEnv("DISCORD_BOT_TOKEN"); err == nil {
+		t.Fatal("unreadable K_FILE should be an error")
+	}
+}
+
+func TestPlainPasswordWarning(t *testing.T) {
+	hash, _ := bcrypt.GenerateFromPassword([]byte("correct-horse-battery"), bcrypt.MinCost)
+	plain, _ := parseUsers("a:correct-horse-battery")
+	hashed, _ := parseUsers("b:" + string(hash))
+	if w := strings.Join(securityWarnings(&Config{UIUsers: plain, TLSCert: "x"}), "\n"); !strings.Contains(w, "plain text") {
+		t.Errorf("plain password not flagged: %q", w)
+	}
+	if w := securityWarnings(&Config{UIUsers: hashed, TLSCert: "x"}); len(w) != 0 {
+		t.Errorf("hashed password should give no warnings, got %q", w)
 	}
 }

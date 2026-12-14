@@ -55,6 +55,22 @@ func env(k, def string) string {
 	return def
 }
 
+// secretEnv reads k, or the file named by k_FILE (Docker / compose secrets).
+func secretEnv(k string) (string, error) {
+	f := strings.TrimSpace(os.Getenv(k + "_FILE"))
+	if f == "" {
+		return env(k, ""), nil
+	}
+	if strings.TrimSpace(os.Getenv(k)) != "" {
+		return "", fmt.Errorf("set %s or %s_FILE, not both", k, k)
+	}
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return "", fmt.Errorf("%s_FILE: %w", k, err)
+	}
+	return strings.TrimSpace(string(b)), nil
+}
+
 func envBool(k string, def bool) bool {
 	v, err := strconv.ParseBool(env(k, strconv.FormatBool(def)))
 	if err != nil {
@@ -73,6 +89,15 @@ func envDur(k string, def time.Duration) (time.Duration, error) {
 
 func LoadConfig() (*Config, error) {
 	host, _ := os.Hostname()
+	// Secrets can come from files (Docker secrets): K_FILE=/run/secrets/k.
+	var serr error
+	sec := func(k string) string {
+		v, err := secretEnv(k)
+		if err != nil && serr == nil {
+			serr = err
+		}
+		return v
+	}
 	c := &Config{
 		HostName:       env("MRDNA_HOST_NAME", host),
 		DockerHost:     dockerHost(),
@@ -83,14 +108,17 @@ func LoadConfig() (*Config, error) {
 		LabelEnable:    envBool("MRDNA_LABEL_ENABLE", false),
 		Cleanup:        envBool("MRDNA_CLEANUP", false),
 		Platform:       env("MRDNA_PLATFORM", "linux/"+runtime.GOARCH),
-		DiscordToken:   env("DISCORD_BOT_TOKEN", ""),
+		DiscordToken:   sec("DISCORD_BOT_TOKEN"),
 		DiscordChannel: env("DISCORD_CHANNEL_ID", ""),
 		DiscordMention: env("DISCORD_MENTION", ""),
-		GitHubToken:    env("GITHUB_TOKEN", ""),
+		GitHubToken:    sec("GITHUB_TOKEN"),
 		TLSCert:        env("MRDNA_TLS_CERT", ""),
 		TLSKey:         env("MRDNA_TLS_KEY", ""),
 		PublicURL:      strings.TrimRight(env("MRDNA_PUBLIC_URL", ""), "/"),
 		DiscordLogs:    envBool("MRDNA_DISCORD_LOGS", true),
+	}
+	if serr != nil {
+		return nil, serr
 	}
 	for _, h := range splitList(env("MRDNA_FORGE_HOSTS", "github.com")) {
 		c.ForgeHosts = append(c.ForgeHosts, strings.ToLower(h))
@@ -98,11 +126,13 @@ func LoadConfig() (*Config, error) {
 
 	// UI users: MRDNA_UI_USERS (name:password[,…], bcrypt hashes allowed),
 	// plus the single-user MRDNA_UI_USER/MRDNA_UI_PASSWORD pair.
-	users, err := parseUsers(env("MRDNA_UI_USERS", ""))
+	users, err := parseUsers(sec("MRDNA_UI_USERS"))
 	if err != nil {
 		return nil, err
 	}
-	if pw := env("MRDNA_UI_PASSWORD", ""); pw != "" {
+	if pw := sec("MRDNA_UI_PASSWORD"); serr != nil {
+		return nil, serr
+	} else if pw != "" {
 		more, err := parseUsers(env("MRDNA_UI_USER", "admin") + ":" + pw)
 		if err != nil {
 			return nil, err

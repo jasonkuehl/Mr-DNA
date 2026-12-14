@@ -1,12 +1,15 @@
-module git.yolo.fail/invader/mr-dna
+module github.com/jasonkuehl/mr-dna
 
 go 1.27.4
+
+toolchain go1.27.5
 
 require (
 	github.com/bwmarrin/discordgo v0.29.0
 	github.com/google/go-containerregistry v0.22.1
 	github.com/robfig/cron/v3 v3.0.1
 	golang.org/x/crypto v0.61.0
+	golang.org/x/term v0.49.0
 	modernc.org/sqlite v1.64.0
 )
 
