@@ -308,3 +308,7 @@ The mascot is an original design: a smiling double helix with a wrench, standing
 *Mr-DNA is a fan-named hobby project with a Jurassic Park theme. It is not affiliated with, endorsed
 by, or sponsored by Universal Pictures, Amblin Entertainment or the Jurassic Park franchise; their
 names and characters are their trademarks. No artwork, audio or text from the films is used.*
+
+## License
+
+[MIT](LICENSE). The mascot artwork (`web/logo.svg`) is included under the same license.

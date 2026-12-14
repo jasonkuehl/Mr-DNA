@@ -23,7 +23,8 @@ ARG VERSION=dev
 LABEL org.opencontainers.image.title="Mr-DNA" \
       org.opencontainers.image.description="Self-hosted Docker image updater: Discord approvals, supply-chain cooldown, compose-aware updates with rollback" \
       org.opencontainers.image.source="https://github.com/jasonkuehl/Mr-DNA" \
-      org.opencontainers.image.version="${VERSION}"
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="MIT"
 # docker CLI + compose plugin: compose-managed services are updated with
 # `docker compose pull/up`, exactly like you would by hand.
 # apk upgrade: the pinned base still gets this week's Alpine security fixes
