@@ -48,6 +48,14 @@ jobs:
             docker run --rm -i koalaman/shellcheck:v0.10.0 -s bash -e SC1091 - < "$f"
           done
 
+      - name: Validate docker-compose.yml
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          cp docker-compose.override.example.yml docker-compose.override.yml
+          docker compose config --quiet
+          rm -f .env docker-compose.override.yml
+
       # go vet + go test run inside the Dockerfile's build stage (no Go toolchain needed here).
 
       - name: Build image

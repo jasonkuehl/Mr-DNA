@@ -23,13 +23,42 @@ if it isn't.
 
 ```bash
 git clone ssh://git@git.yolo.fail:2222/invader/Mr-DNA.git && cd Mr-DNA
-cp .env.example .env        # set MRDNA_HOST_NAME, MRDNA_UI_PASSWORD, Discord values
-$EDITOR docker-compose.yml  # mount your compose stacks at the same path (see below)
+cp .env.example .env        # set MRDNA_HOST_NAME, MRDNA_STACKS_DIR, MRDNA_UI_PASSWORD, Discord
 docker compose up -d        # UI on :8120
 ```
 
+`docker-compose.yml` is the same on every host: socket, stacks folder, port and user all come
+from `.env`. Host-only extras (a second stacks folder, registry logins) go in
+`docker-compose.override.yml`; start from `docker-compose.override.example.yml`.
+
 Repeat on every Docker host with a different `MRDNA_HOST_NAME`. All hosts share the same Discord
 bot token and channel.
+
+### Host settings (.env)
+
+| Variable | Default | |
+|---|---|---|
+| `MRDNA_STACKS_DIR` | **required** | folder holding your compose stacks, mounted at the same path |
+| `DOCKER_SOCK` | `/var/run/docker.sock` | rootless: `/run/user/<uid>/docker.sock` |
+| `MRDNA_PORT` / `MRDNA_BIND` | `8120` / `0.0.0.0` | `MRDNA_BIND=127.0.0.1` behind a local reverse proxy |
+| `PUID` / `PGID` | `0` / `0` | run as the stacks' owner instead of root |
+| `DOCKER_GID` | – | the socket's group (`stat -c %g /var/run/docker.sock`) when PUID isn't root |
+
+Typical setups:
+
+* **Rootful, simplest:** leave `PUID` unset. Mr-DNA runs as root with every capability dropped
+  except `DAC_OVERRIDE`, which lets it edit compose files owned by other users.
+* **Rootful, no capabilities at all:** `PUID`/`PGID` = owner of the stacks, `DOCKER_GID` = the
+  socket's group, and `sudo chown -R $PUID:$PGID data`.
+* **Rootless Docker** (e.g. docker-runner, UID 3010): `PUID=3010`, `PGID=3010`,
+  `DOCKER_SOCK=/run/user/3010/docker.sock`.
+
+### Hardening (on by default)
+
+The container runs with a read-only root filesystem, all Linux capabilities dropped (only
+`DAC_OVERRIDE` is kept, and only when it runs as root), `no-new-privileges`, a process limit
+and rotated logs. Writable places: `./data`, and tmpfs at `/tmp` and `/config/docker`.
+It still holds the Docker socket, which is root on the host: see [Security](#security).
 
 ### Volumes that matter
 
@@ -37,14 +66,12 @@ bot token and channel.
   Back this folder up. The JSON file holds every setting saved in the UI and every skipped
   version. If the database is ever missing, Mr-DNA re-imports it on startup ("restored N
   container settings…" in the log).
-* **Docker socket**: `/var/run/docker.sock`. On rootless hosts (docker-runner, UID 3010) use
-  `/run/user/3010/docker.sock:/var/run/docker.sock` and add `user: "3010:3010"`.
 * **Compose stacks at the same path as on the host.** Compose labels record host paths, and
-  `docker compose` resolves bind mounts relative to them, so mount the parent folder 1:1
-  (`/mnt/data:/mnt/data`, `/home/invader:/home/invader`). If you don't, Mr-DNA tells you which
-  folder to mount when you approve.
-* **Private registries** (optional): `~/.docker/config.json:/root/.docker/config.json:ro`
-  after `docker login git.yolo.fail`.
+  `docker compose` resolves bind mounts relative to them, so the folder is mounted 1:1. Stacks
+  outside `MRDNA_STACKS_DIR` need their own line in `docker-compose.override.yml`. If one is
+  missing, Mr-DNA tells you which folder to mount when you approve.
+* **Private registries** (optional): after `docker login`, mount
+  `~/.docker/config.json:/config/docker/config.json:ro` (in the override file).
 
 ## Supply chain: cooldown + digest pinning
 

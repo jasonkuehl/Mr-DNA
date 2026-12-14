@@ -1,3 +1,7 @@
+# Mr-DNA, one per Docker host. Everything host-specific comes from .env
+# (see .env.example): this file should work unchanged on any host.
+# Extra mounts (more stack folders, registry logins) go in
+# docker-compose.override.yml; copy docker-compose.override.example.yml.
 services:
   mr-dna:
     image: git.yolo.fail/invader/mr-dna:latest
@@ -5,25 +9,40 @@ services:
     container_name: mr-dna
     restart: unless-stopped
     env_file: .env
+    # Default: root, but with every capability dropped except DAC_OVERRIDE
+    # (needed to edit compose files owned by other users). Set PUID/PGID to
+    # the owner of your stacks (and DOCKER_GID to the docker socket's group on
+    # rootful hosts) to run with no capabilities at all; on rootless Docker,
+    # PUID/PGID = the rootless user (e.g. 3010) and DOCKER_GID can stay unset.
+    user: "${PUID:-0}:${PGID:-0}"
+    group_add:
+      - "${DOCKER_GID:-0}"
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
     security_opt:
       - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+      # Docker CLI scratch space (contexts, plugin metadata).
+      - /config/docker
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
     ports:
-      - "8120:8080"
+      # MRDNA_BIND=127.0.0.1 when a reverse proxy on this host fronts it.
+      - "${MRDNA_BIND:-0.0.0.0}:${MRDNA_PORT:-8120}:8080"
     volumes:
       # Database + mrdna-settings.json live next to this file, so they survive
-      # rebuilds, `down -v` and moving hosts. Back this folder up.
+      # rebuilds, `down -v` and moving hosts. Back this folder up. It must be
+      # writable by PUID.
       - ./data:/data
-      # Rootful Docker. On rootless hosts (docker-runner, UID 3010) use:
-      #   - /run/user/3010/docker.sock:/var/run/docker.sock
-      # and add `user: "3010:3010"` above.
-      - /var/run/docker.sock:/var/run/docker.sock
+      # Rootful: /var/run/docker.sock. Rootless: /run/user/<uid>/docker.sock.
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
       # Compose stacks must be visible at the SAME path as on the host
-      # (compose labels record host paths). Mount the parent of your stacks:
-      - /home/invader:/home/invader
-      # - /mnt/data:/mnt/data
-      # Private registries (git.yolo.fail…): after `docker login` on the host,
-      # mount its credentials read-only:
-      # - ${HOME}/.docker/config.json:/root/.docker/config.json:ro
+      # (compose labels record host paths): the folder that holds them.
+      - ${MRDNA_STACKS_DIR:?set MRDNA_STACKS_DIR in .env to the folder holding your compose stacks}:${MRDNA_STACKS_DIR}
     labels:
       # Mr-DNA never replaces itself; it only tells you about new versions.
       mrdna.policy: notify
