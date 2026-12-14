@@ -8,6 +8,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -16,6 +18,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -24,17 +28,90 @@ const dockerAPI = "/v1.44" // Docker 25+; Docker 29 dropped everything older
 
 type Docker struct {
 	http *http.Client
+	host string // as configured, e.g. unix:///var/run/docker.sock or tcp://proxy:2375
+	base string // URL prefix for requests
 }
 
-func NewDocker(sock string) *Docker {
-	tr := &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, "unix", sock)
-		},
+// NewDocker connects to a Docker daemon the way the Docker CLI does:
+// unix:///path, or tcp://host[:port] (plain HTTP, or TLS when
+// DOCKER_TLS_VERIFY / DOCKER_CERT_PATH are set, with ca.pem, cert.pem and
+// key.pem from DOCKER_CERT_PATH). tcp:// is how socket proxies are reached.
+func NewDocker(host string) (*Docker, error) {
+	u, err := url.Parse(host)
+	if err != nil || u.Scheme == "" {
+		return nil, fmt.Errorf("docker host %q: expected unix:///path/docker.sock or tcp://host:port", host)
 	}
-	return &Docker{http: &http.Client{Transport: tr}}
+	switch u.Scheme {
+	case "unix":
+		sock := u.Path
+		if sock == "" {
+			return nil, fmt.Errorf("docker host %q: no socket path", host)
+		}
+		tr := &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				var d net.Dialer
+				return d.DialContext(ctx, "unix", sock)
+			},
+		}
+		return &Docker{http: &http.Client{Transport: tr}, host: host, base: "http://docker"}, nil
+	case "tcp", "http", "https":
+		useTLS := u.Scheme == "https" || os.Getenv("DOCKER_TLS_VERIFY") != "" || os.Getenv("DOCKER_CERT_PATH") != ""
+		port := u.Port()
+		if port == "" {
+			port = "2375"
+			if useTLS {
+				port = "2376"
+			}
+		}
+		addr := net.JoinHostPort(u.Hostname(), port)
+		tr := &http.Transport{Proxy: nil}
+		scheme := "http"
+		if useTLS {
+			tc, err := dockerTLS()
+			if err != nil {
+				return nil, err
+			}
+			tr.TLSClientConfig = tc
+			scheme = "https"
+		}
+		return &Docker{http: &http.Client{Transport: tr}, host: host, base: scheme + "://" + addr}, nil
+	default:
+		return nil, fmt.Errorf("docker host %q: %s:// isn't supported; mount the socket (unix://) or use a socket proxy (tcp://)", host, u.Scheme)
+	}
 }
+
+// dockerTLS builds the client TLS config from DOCKER_CERT_PATH like the CLI.
+func dockerTLS() (*tls.Config, error) {
+	dir := os.Getenv("DOCKER_CERT_PATH")
+	if dir == "" {
+		dir = os.Getenv("DOCKER_CONFIG")
+	}
+	tc := &tls.Config{MinVersion: tls.VersionTLS12}
+	if ca, err := os.ReadFile(filepath.Join(dir, "ca.pem")); err == nil {
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(ca) {
+			return nil, fmt.Errorf("DOCKER_CERT_PATH: %s/ca.pem has no certificates", dir)
+		}
+		tc.RootCAs = pool
+	} else if os.Getenv("DOCKER_TLS_VERIFY") != "" {
+		return nil, fmt.Errorf("DOCKER_TLS_VERIFY is set but %s/ca.pem can't be read: %v", dir, err)
+	}
+	cert, kerr := os.Stat(filepath.Join(dir, "cert.pem"))
+	if kerr == nil && cert.Mode().IsRegular() {
+		c, err := tls.LoadX509KeyPair(filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem"))
+		if err != nil {
+			return nil, fmt.Errorf("DOCKER_CERT_PATH client certificate: %w", err)
+		}
+		tc.Certificates = []tls.Certificate{c}
+	}
+	if os.Getenv("DOCKER_TLS_VERIFY") == "" {
+		tc.InsecureSkipVerify = true //nolint:gosec // matches the Docker CLI: DOCKER_TLS without VERIFY
+	}
+	return tc, nil
+}
+
+// Host is the daemon address as configured.
+func (d *Docker) Host() string { return d.host }
 
 type apiError struct {
 	Status  int
@@ -52,7 +129,7 @@ func (d *Docker) do(ctx context.Context, method, path string, q url.Values, body
 		}
 		rd = bytes.NewReader(b)
 	}
-	u := "http://docker" + dockerAPI + path
+	u := d.base + dockerAPI + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}

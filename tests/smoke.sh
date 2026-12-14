@@ -4,7 +4,8 @@
 # stays up, serves /healthz and the UI, reports the missing Docker connection,
 # and that the read-only UI refuses writes. The app is reached through a curl
 # sidecar sharing its network namespace, so no ports are published on the
-# shared CI host. Docker integration itself is covered by the e2e runs.
+# shared CI host. Also checks `mr-dna selfcheck` and the Setup check box.
+# Docker integration itself is covered by the e2e runs.
 set -euo pipefail
 IMAGE="${1:?usage: smoke.sh <image>}"
 NAME="mrdna-smoke-$$"
@@ -37,6 +38,18 @@ code=$(docker run --rm --network "container:$NAME" "$CURL" -s -o /dev/null -w '%
   -X POST -H 'X-MrDNA: 1' http://127.0.0.1:8080/api/check)
 [ "$code" = 403 ] || { echo "FAIL: read-only UI accepted a write (HTTP $code)"; exit 1; }
 echo "ok: read-only UI refuses writes"
+
+set +e
+sc=$(docker exec "$NAME" mr-dna selfcheck 2>&1); rc=$?
+set -e
+[ "$rc" = 1 ] || { echo "FAIL: selfcheck should exit 1 without Docker (got $rc)"; echo "$sc"; exit 1; }
+grep -q "mount the host's Docker socket" <<<"$sc" || { echo "FAIL: selfcheck gave no fix for the missing socket"; echo "$sc"; exit 1; }
+grep -q "No web UI login" <<<"$sc" || { echo "FAIL: selfcheck missed the missing login"; echo "$sc"; exit 1; }
+echo "ok: selfcheck explains the missing socket and login (exit 1)"
+html=$(curl_in http://127.0.0.1:8080/)
+grep -q "Setup check" <<<"$html" || { echo "FAIL: dashboard has no Setup check box"; exit 1; }
+grep -q "mount the host" <<<"$html" || { echo "FAIL: dashboard Docker alert has no hint"; exit 1; }
+echo "ok: dashboard shows the setup check and the socket hint"
 
 docker logs "$NAME" 2>&1 | tail -3
 

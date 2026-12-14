@@ -40,6 +40,7 @@ bot token and channel.
 |---|---|---|
 | `MRDNA_STACKS_DIR` | **required** | folder holding your compose stacks, mounted at the same path |
 | `DOCKER_SOCK` | `/var/run/docker.sock` | rootless: `/run/user/<uid>/docker.sock` |
+| `MRDNA_DOCKER_HOST` | – | `unix:///path` or `tcp://host:port` instead of the mounted socket |
 | `MRDNA_PORT` / `MRDNA_BIND` | `8120` / `0.0.0.0` | `MRDNA_BIND=127.0.0.1` behind a local reverse proxy |
 | `PUID` / `PGID` | `0` / `0` | run as the stacks' owner instead of root |
 | `DOCKER_GID` | – | the socket's group (`stat -c %g /var/run/docker.sock`) when PUID isn't root |
@@ -52,6 +53,37 @@ Typical setups:
   socket's group, and `sudo chown -R $PUID:$PGID data`.
 * **Rootless Docker** (e.g. docker-runner, UID 3010): `PUID=3010`, `PGID=3010`,
   `DOCKER_SOCK=/run/user/3010/docker.sock`.
+
+### Self-check
+
+At startup and after every check Mr-DNA tests its own setup and says what's wrong in plain
+words: Docker unreachable (with the likely fix: socket not mounted, wrong group, proxy not
+running), Docker too old, a socket proxy blocking endpoints it needs, compose stacks not
+mounted at the same path or not editable by its user, `./data` not writable, and the security
+settings below. Results are in the log (`self-check: ✖ …`) and in a *Setup check* box on the
+dashboard. Run it by hand on a new host:
+
+```bash
+docker compose run --rm mr-dna selfcheck      # before the first start
+docker exec mr-dna mr-dna selfcheck           # on a running one; exit 1 on errors
+```
+
+### Socket proxy (optional)
+
+Instead of mounting the Docker socket, Mr-DNA can talk to Docker over TCP through
+[linuxserver/socket-proxy](https://github.com/linuxserver/docker-socket-proxy), which only lets
+through the API calls Mr-DNA and `docker compose up` need. Add to `.env`:
+
+```bash
+COMPOSE_FILE=docker-compose.yml:docker-compose.socket-proxy.yml
+```
+
+(append `:docker-compose.override.yml` if you have one). The proxy needs `CONTAINERS`, `IMAGES`,
+`NETWORKS`, `VOLUMES`, `INFO`, `POST`, `ALLOW_START`, `ALLOW_STOP`, `ALLOW_RESTARTS`, and
+`ALLOW_LOGS` for log lines in failure alerts; the self-check names any that are missing. Any
+`unix://` or `tcp://` daemon works the same way via `MRDNA_DOCKER_HOST` (TLS: `DOCKER_TLS_VERIFY`
++ `DOCKER_CERT_PATH`). A proxy narrows what Mr-DNA can call, but creating containers is still
+allowed, so it remains root-equivalent: keep the login and Discord allowlist set.
 
 ### Hardening (on by default)
 

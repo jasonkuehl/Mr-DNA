@@ -29,6 +29,10 @@ func main() {
 		healthcheck()
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "selfcheck" {
+		selfcheckCmd()
+		return
+	}
 
 	cfg, err := LoadConfig()
 	if err != nil {
@@ -45,8 +49,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("platform: %v", err)
 	}
+	docker, err := NewDocker(cfg.DockerHost)
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
 	app := &App{
-		cfg: cfg, docker: NewDocker(cfg.DockerSock), reg: reg, store: store,
+		cfg: cfg, docker: docker, reg: reg, store: store,
 		notes: NewNotesFetcher(cfg.GitHubToken, cfg.ForgeHosts), lastErr: map[string]string{}, selfID: detectSelf(),
 	}
 
@@ -58,7 +66,7 @@ func main() {
 	// Keep running if Docker is unreachable (daemon restarting, wrong socket
 	// mount): the UI shows the error and every check retries.
 	if _, err := app.docker.ListContainers(ctx, false); err != nil {
-		msg := fmt.Sprintf("can't reach Docker at %s: %v", cfg.DockerSock, err)
+		msg := fmt.Sprintf("can't reach Docker at %s: %s", cfg.DockerHost, withHint(cfg.DockerHost, err))
 		log.Print(msg)
 		app.lastErr["docker"] = msg
 	}
@@ -126,11 +134,13 @@ func main() {
 	} else {
 		// Still populate the container list for the UI.
 		go func() {
-			if t, err := app.Discover(ctx); err == nil {
+			t, err := app.Discover(ctx)
+			if err == nil {
 				app.mu.Lock()
 				app.targets = t
 				app.mu.Unlock()
 			}
+			app.RunSelfCheck(ctx, t)
 		}()
 	}
 

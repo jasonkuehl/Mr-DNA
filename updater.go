@@ -150,7 +150,7 @@ func (a *App) compose(ctx context.Context, ci *ComposeInfo, args ...string) (str
 		base = append(base, "--env-file", f)
 	}
 	cmd := exec.CommandContext(ctx, "docker", append(base, args...)...)
-	cmd.Env = append(os.Environ(), "DOCKER_HOST=unix://"+a.cfg.DockerSock)
+	cmd.Env = append(os.Environ(), "DOCKER_HOST="+a.cfg.DockerHost)
 	if ci.WorkingDir != "" {
 		cmd.Dir = ci.WorkingDir
 	}

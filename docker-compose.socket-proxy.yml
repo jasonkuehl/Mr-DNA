@@ -1,0 +1,48 @@
+# Optional: reach Docker through a socket proxy instead of mounting the
+# socket into Mr-DNA. Turn it on with this line in .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.socket-proxy.yml
+# (add :docker-compose.override.yml if you use one; COMPOSE_FILE replaces the
+# automatic override lookup).
+#
+# What it buys you: Mr-DNA can only call the API endpoints enabled below (no
+# exec, build, swarm, secrets, system or plugin calls) and never touches the
+# socket file. What it doesn't: creating containers is still allowed, so
+# whoever controls Mr-DNA can still get root on the host. Keep the UI login
+# and DISCORD_ALLOWED_USERS set.
+services:
+  mr-dna:
+    environment:
+      MRDNA_DOCKER_HOST: tcp://socket-proxy:2375
+    # Same as docker-compose.yml, minus the Docker socket.
+    volumes: !override
+      - ./data:/data
+      - ${MRDNA_STACKS_DIR:?set MRDNA_STACKS_DIR in .env to the folder holding your compose stacks}:${MRDNA_STACKS_DIR}
+    group_add: !reset []
+    depends_on: [socket-proxy]
+
+  socket-proxy:
+    image: lscr.io/linuxserver/socket-proxy:3.4.9-r0-ls109
+    container_name: mr-dna-socket-proxy
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/run]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      # Exactly what Mr-DNA and `docker compose up` need.
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      VOLUMES: 1
+      INFO: 1
+      POST: 1
+      ALLOW_START: 1
+      ALLOW_STOP: 1
+      ALLOW_RESTARTS: 1
+      # Log lines in Discord failure alerts; set 0 to refuse them.
+      ALLOW_LOGS: 1
+    volumes:
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock:ro
+    # No ports: only reachable by Mr-DNA on this project's network.
+    labels:
+      mrdna.policy: approve

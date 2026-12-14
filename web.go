@@ -188,7 +188,7 @@ func (w *Web) index(rw http.ResponseWriter, r *http.Request) {
 	events, _ := w.app.store.RecentEvents(40)
 	w.render(rw, "index.html", map[string]any{
 		"Host": w.app.cfg.HostName, "Rows": rows, "LastCheck": last, "Checking": checking,
-		"Recent": recent, "Events": events, "Counts": counts, "Pending": len(open), "DockerErr": w.app.DockerError(), "Warnings": w.securityWarnings(),
+		"Recent": recent, "Events": events, "Counts": counts, "Pending": len(open), "DockerErr": w.app.DockerError(), "Setup": w.app.Setup(),
 		"ReadOnly": !w.authn.Enabled(), "Discord": w.app.discord != nil, "Schedule": w.app.cfg.Schedule,
 		"DefaultCooldown": w.app.cfg.Cooldown,
 	})
@@ -267,25 +267,4 @@ func (w *Web) apiSettings(rw http.ResponseWriter, r *http.Request) {
 		msg = "Reset to labels/defaults. Re-checking " + o.Key + "…"
 	}
 	jsonOK(rw, map[string]string{"ok": msg})
-}
-
-// securityWarnings lists risky settings, shown as a banner on the dashboard.
-func (w *Web) securityWarnings() []string {
-	cfg := w.app.cfg
-	var out []string
-	if !w.authn.Enabled() {
-		out = append(out, "No web UI login configured, so the UI is read-only and visible to anyone who can reach it. Set MRDNA_UI_USERS (or MRDNA_UI_PASSWORD).")
-	}
-	for _, u := range cfg.UIUsers {
-		if !u.isHash && len(u.secret) < 12 {
-			out = append(out, "User \""+u.name+"\" has a short password (under 12 characters).")
-		}
-	}
-	if w.app.discord != nil && len(cfg.DiscordUsers) == 0 {
-		out = append(out, "DISCORD_ALLOWED_USERS is empty: anyone who can see the Discord channel can approve updates and override cooldowns.")
-	}
-	if cfg.TLSCert == "" && len(cfg.TrustedProxies) == 0 && w.authn.Enabled() {
-		out = append(out, "The UI is served over plain HTTP, so passwords cross the network unencrypted. Set MRDNA_TLS_CERT/MRDNA_TLS_KEY or put it behind an HTTPS reverse proxy (and set MRDNA_TRUSTED_PROXIES).")
-	}
-	return out
 }

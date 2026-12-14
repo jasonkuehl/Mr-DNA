@@ -25,8 +25,8 @@
 {{define "kind"}}<span class="kind k-{{.}}">{{.}}</span>{{end}}
 
 {{define "index.html"}}{{template "head" .}}
-{{if .Warnings}}<div class="alert warnbox" role="status"><b>🔐 Security settings to review</b><ul>{{range .Warnings}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-{{if .DockerErr}}<div class="alert" role="alert">⚠️ <b>Docker unreachable.</b> {{.DockerErr}}. Check the socket mount; Mr-DNA retries on every check.</div>{{end}}
+{{if .DockerErr}}<div class="alert" role="alert">⚠️ <b>Docker unreachable.</b> {{.DockerErr}} Mr-DNA retries on every check.</div>{{end}}
+{{if .Setup}}<div class="alert warnbox" role="status"><b>🧬 Setup check</b> <small>(also: <code>docker exec mr-dna mr-dna selfcheck</code>)</small><ul>{{range .Setup}}<li class="sc-{{.Level}}">{{if eq .Level "error"}}✖{{else}}!{{end}} {{.Msg}}</li>{{end}}</ul></div>{{end}}
 <section class="bar">
   <div class="stats">
     <div><b>{{len .Rows}}</b><span>tracked</span></div>

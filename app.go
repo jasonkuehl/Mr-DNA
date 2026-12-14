@@ -72,6 +72,10 @@ type App struct {
 	checking  bool
 	lastErr   map[string]string
 	selfID    string
+
+	setup    []Finding // latest self-check
+	setupAt  time.Time
+	setupSig string
 }
 
 var cidRe = regexp.MustCompile(`/containers/([0-9a-f]{64})/`)
@@ -263,6 +267,10 @@ func (a *App) Check(ctx context.Context, reason string) {
 		}
 	}
 	log.Printf("check finished: %d targets, %d auto-updates applied", total, applied)
+	a.mu.RLock()
+	targets := a.targets
+	a.mu.RUnlock()
+	a.RunSelfCheck(ctx, targets)
 }
 
 // checkPass checks targets (all, or only the keys in only), records offers,
@@ -272,7 +280,7 @@ func (a *App) checkPass(ctx context.Context, only map[string]bool) (int, []strin
 	if err != nil {
 		log.Printf("check: %v", err)
 		a.store.AddEvent("", "error", err.Error())
-		a.reportTargetError("docker", err.Error())
+		a.reportTargetError("docker", withHint(a.docker.Host(), err))
 		return 0, nil
 	}
 	a.clearTargetError("docker")

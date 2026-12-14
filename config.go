@@ -13,7 +13,7 @@ import (
 
 type Config struct {
 	HostName      string
-	DockerSock    string
+	DockerHost    string // unix:///path or tcp://host:port
 	DBPath        string
 	Listen        string
 	Schedule      string
@@ -75,7 +75,7 @@ func LoadConfig() (*Config, error) {
 	host, _ := os.Hostname()
 	c := &Config{
 		HostName:       env("MRDNA_HOST_NAME", host),
-		DockerSock:     env("MRDNA_DOCKER_SOCK", "/var/run/docker.sock"),
+		DockerHost:     dockerHost(),
 		DBPath:         env("MRDNA_DB", "/data/mrdna.db"),
 		Listen:         env("MRDNA_LISTEN", ":8080"),
 		Schedule:       env("MRDNA_SCHEDULE", "0 4 * * *"),
@@ -235,3 +235,21 @@ const (
 	LabelReleaseRepo = "mrdna.release-repo" // github.com/owner/repo (or owner/repo) for release notes
 	LabelCooldown    = "mrdna.cooldown"     // 7d, 36h, 0 …
 )
+
+// dockerHost picks the daemon address: MRDNA_DOCKER_HOST, then the older
+// MRDNA_DOCKER_SOCK (a socket path), then DOCKER_HOST like the Docker CLI,
+// then the default socket. MRDNA_DOCKER_HOST exists so .env can point
+// Mr-DNA at a socket proxy without also redirecting the docker compose you
+// run on the host (compose reads DOCKER_HOST from .env).
+func dockerHost() string {
+	if h := strings.TrimSpace(os.Getenv("MRDNA_DOCKER_HOST")); h != "" {
+		return h
+	}
+	if s := strings.TrimSpace(os.Getenv("MRDNA_DOCKER_SOCK")); s != "" {
+		return "unix://" + s
+	}
+	if h := strings.TrimSpace(os.Getenv("DOCKER_HOST")); h != "" {
+		return h
+	}
+	return "unix:///var/run/docker.sock"
+}
