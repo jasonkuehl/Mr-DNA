@@ -46,19 +46,7 @@ Open `.env` and set at least these:
 
 `docker-compose.yml` is the same on every host; only `.env` changes.
 
-```mermaid
-flowchart TD
-  A{"How does Docker<br/>run on this host?"} -->|"rootful (normal)"| B{"Want Mr-DNA to have<br/>zero Linux capabilities?"}
-  A -->|rootless| R["PUID / PGID = the rootless user<br/>DOCKER_SOCK=/run/user/UID/docker.sock"]
-  B -->|"no, keep it simple"| S["Leave PUID unset<br/>(root, but only DAC_OVERRIDE)"]
-  B -->|yes| N["PUID / PGID = owner of your stacks<br/>DOCKER_GID = the socket's group<br/>chown ./data to PUID"]
-  S --> P{"Rather not mount<br/>the Docker socket?"}
-  N --> P
-  R --> P
-  P -->|yes| X["Add the socket proxy:<br/>COMPOSE_FILE=docker-compose.yml:docker-compose.socket-proxy.yml"]
-  P -->|no| Done(["docker compose up -d"])
-  X --> Done
-```
+Find the row that matches your host:
 
 | Layout | `.env` |
 |---|---|

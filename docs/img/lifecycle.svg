@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="760" viewBox="0 0 940 760" role="img" aria-label="The life of an update">
+  <title>The life of an update</title>
+  <defs><marker id="me5534b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e5534b"/></marker></defs>
+  <defs><marker id="mf2a81d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f2a81d"/></marker></defs>
+  <defs><marker id="m6f8a74" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6f8a74"/></marker></defs>
+  <defs><marker id="ma9b9a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a9b9a5"/></marker></defs>
+  <rect x="0" y="0" width="940" height="760" rx="16" fill="#0f1a12" stroke="#0f1a12" stroke-width="1.5"/>
+  <text x="40" y="40" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#e8efe4" text-anchor="start">The life of an update</text>
+  <rect x="40" y="70" width="400" height="72" rx="12" fill="#16251a" stroke="#2c4a33" stroke-width="1.8"/>
+  <text x="56" y="100.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="start">1  New version found</text>
+  <text x="56" y="125.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="start">digest pinned · notes fetched · posted</text>
+  <rect x="40" y="188" width="400" height="72" rx="12" fill="#16251a" stroke="#f2a81d" stroke-width="1.8"/>
+  <text x="56" y="218.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#f2a81d" text-anchor="start">2  Cooldown: 7 days</text>
+  <text x="56" y="243.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="start">approve any time · Update now skips it</text>
+  <rect x="40" y="306" width="400" height="72" rx="12" fill="#16251a" stroke="#2c4a33" stroke-width="1.8"/>
+  <text x="56" y="336.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="start">3  Tag checked again</text>
+  <text x="56" y="361.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="start">still the digest you reviewed?</text>
+  <rect x="40" y="424" width="400" height="72" rx="12" fill="#16251a" stroke="#2c4a33" stroke-width="1.8"/>
+  <text x="56" y="454.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="start">4  Deployed</text>
+  <text x="56" y="479.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="start">pinned digest · docker compose up -d</text>
+  <rect x="40" y="542" width="400" height="72" rx="12" fill="#16251a" stroke="#2c4a33" stroke-width="1.8"/>
+  <text x="56" y="572.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="start">5  Health check</text>
+  <text x="56" y="597.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="start">healthy within 3 minutes?</text>
+  <rect x="40" y="660" width="400" height="72" rx="12" fill="#16251a" stroke="#3fa34d" stroke-width="1.8"/>
+  <text x="56" y="690.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#3fa34d" text-anchor="start">Applied</text>
+  <text x="56" y="715.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="start">reported in Discord and the web UI</text>
+  <line x1="240.0" y1="144" x2="240.0" y2="185" stroke="#a9b9a5" stroke-width="2" marker-end="url(#ma9b9a5)"/>
+  <line x1="240.0" y1="262" x2="240.0" y2="303" stroke="#a9b9a5" stroke-width="2" marker-end="url(#ma9b9a5)"/>
+  <text x="252.0" y="286.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#a9b9a5" text-anchor="start">cooldown over, and approved (or auto)</text>
+  <line x1="240.0" y1="380" x2="240.0" y2="421" stroke="#a9b9a5" stroke-width="2" marker-end="url(#ma9b9a5)"/>
+  <text x="252.0" y="404.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#a9b9a5" text-anchor="start">same digest</text>
+  <line x1="240.0" y1="498" x2="240.0" y2="539" stroke="#a9b9a5" stroke-width="2" marker-end="url(#ma9b9a5)"/>
+  <line x1="240.0" y1="616" x2="240.0" y2="657" stroke="#a9b9a5" stroke-width="2" marker-end="url(#ma9b9a5)"/>
+  <text x="252.0" y="640.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#a9b9a5" text-anchor="start">healthy</text>
+  <rect x="570" y="188" width="340" height="72" rx="12" fill="#16251a" stroke="#6f8a74" stroke-width="1.8"/>
+  <text x="586" y="218.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#6f8a74" text-anchor="start">Skipped</text>
+  <text x="586" y="243.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="start">never offered again</text>
+  <line x1="442" y1="224.0" x2="567" y2="224.0" stroke="#6f8a74" stroke-width="2" marker-end="url(#m6f8a74)"/>
+  <text x="504.5" y="215.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#a9b9a5" text-anchor="middle">Skip</text>
+  <rect x="570" y="306" width="340" height="72" rx="12" fill="#16251a" stroke="#f2a81d" stroke-width="1.8"/>
+  <text x="586" y="336.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#f2a81d" text-anchor="start">Retired, with a warning</text>
+  <text x="586" y="361.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="start">the new content gets a fresh cooldown</text>
+  <line x1="442" y1="342.0" x2="567" y2="342.0" stroke="#f2a81d" stroke-width="2" marker-end="url(#mf2a81d)"/>
+  <text x="504.5" y="333.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#a9b9a5" text-anchor="middle">tag re-pushed</text>
+  <rect x="570" y="542" width="340" height="72" rx="12" fill="#16251a" stroke="#e5534b" stroke-width="1.8"/>
+  <text x="586" y="572.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e5534b" text-anchor="start">Rolled back</text>
+  <text x="586" y="597.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="start">old version restored · alert with logs</text>
+  <line x1="442" y1="578.0" x2="567" y2="578.0" stroke="#e5534b" stroke-width="2" marker-end="url(#me5534b)"/>
+  <text x="504.5" y="569.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#a9b9a5" text-anchor="middle">unhealthy</text>
+</svg>

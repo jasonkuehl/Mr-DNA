@@ -28,19 +28,7 @@ release notes and **Approve / Skip / Update now** buttons. Approved updates go t
 
 ## How it works
 
-```mermaid
-flowchart LR
-  subgraph host["Each Docker host"]
-    MD["🧬 Mr-DNA"] -->|"Docker API"| D[("Docker")]
-    MD -->|"edits image: line,<br/>runs docker compose"| S["Your compose stacks"]
-    MD --- DB[("./data<br/>history + settings")]
-  end
-  MD -->|"new digests and tags"| R[("Registries<br/>Docker Hub, GHCR, ...")]
-  MD -->|"release notes"| F[("GitHub / Gitea<br/>releases")]
-  MD <-->|"bot, outbound only"| DC["💬 Discord channel"]
-  U(("You")) -->|"web UI :8120 (LAN)"| MD
-  U -->|"Approve / Skip"| DC
-```
+![How Mr-DNA fits together: you use Discord and the web UI; Mr-DNA on each host checks the registries, reads release notes, and deploys through Docker](docs/img/overview.svg)
 
 1. **Check:** on a schedule (default 04:00), Mr-DNA lists the running containers and asks each
    image's registry for newer builds and versions.

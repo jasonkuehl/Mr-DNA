@@ -34,11 +34,12 @@ are go-containerregistry, discordgo, robfig/cron, modernc sqlite and golang.org/
 
 Gitea Actions (`.gitea/workflows/ci.yml`) on every push and pull request, plus a weekly rebuild:
 
-```mermaid
-flowchart LR
-  A["hadolint<br/>shellcheck"] --> B["compose files<br/>validate"] --> C["docker build<br/>(go vet + tests)"] --> D["smoke test<br/>(10+ checks)"]
-  D -->|"main only"| E["buildx<br/>amd64 + arm64"] --> F["push :latest + :sha"] --> G["arm64 image<br/>runs check"]
-```
+1. hadolint (Dockerfile) and shellcheck (scripts)
+2. validate the compose files
+3. `docker build`, which runs `go vet` and the tests
+4. smoke test against the built image
+5. *main only:* buildx builds linux/amd64 + linux/arm64 and pushes `:latest` and `:<sha>`
+6. *main only:* checks that the arm64 image runs
 
 The smoke test starts the image without Docker access and checks the health endpoint, the UI,
 read-only mode, the self-check, login, lockout and `hash-password`. Images go to the author's
@@ -57,4 +58,13 @@ docker buildx imagetools inspect alpine:3.24 | grep -m1 Digest
 gofmt -l . && go vet ./... && go test ./...
 go run honnef.co/go/tools/cmd/staticcheck@latest ./...
 go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+```
+
+## Diagrams
+
+The drawings in `docs/img/` are generated, with every box placed by hand so nothing overlaps.
+Edit `docs/img/diagrams.py`, then:
+
+```bash
+python3 docs/img/diagrams.py     # rewrites the .svg files; fails if any text won't fit its box
 ```

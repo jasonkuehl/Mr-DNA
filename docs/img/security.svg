@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1090" height="450" viewBox="0 0 1090 450" role="img" aria-label="Who can steer Mr-DNA, and what stands in the way">
+  <title>Who can steer Mr-DNA, and what stands in the way</title>
+  <defs><marker id="m6f8a74" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6f8a74"/></marker></defs>
+  <defs><marker id="ma9b9a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a9b9a5"/></marker></defs>
+  <defs><marker id="me5534b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e5534b"/></marker></defs>
+  <defs><marker id="mf2a81d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f2a81d"/></marker></defs>
+  <defs><marker id="m4f8ff7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4f8ff7"/></marker></defs>
+  <rect x="0" y="0" width="1090" height="450" rx="16" fill="#0f1a12" stroke="#0f1a12" stroke-width="1.5"/>
+  <text x="135.0" y="46" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6f8a74" text-anchor="middle" letter-spacing="1.5">WHO</text>
+  <text x="430.0" y="46" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6f8a74" text-anchor="middle" letter-spacing="1.5">GATES</text>
+  <text x="720.0" y="46" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6f8a74" text-anchor="middle" letter-spacing="1.5">HARDENED CONTAINER</text>
+  <text x="978.0" y="46" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6f8a74" text-anchor="middle" letter-spacing="1.5">WHAT IT REACHES</text>
+  <rect x="30" y="80" width="210" height="80" rx="12" fill="#16251a" stroke="#4f8ff7" stroke-width="1.8"/>
+  <text x="135.0" y="114.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="middle">Web UI users</text>
+  <text x="135.0" y="139.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">LAN / VPN / HTTPS</text>
+  <rect x="30" y="180" width="210" height="80" rx="12" fill="#16251a" stroke="#4f8ff7" stroke-width="1.8"/>
+  <text x="135.0" y="214.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="middle">Discord users</text>
+  <text x="135.0" y="239.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">only allowed IDs</text>
+  <rect x="30" y="280" width="210" height="80" rx="12" fill="#16251a" stroke="#6f8a74" stroke-width="1.8" stroke-dasharray="6 4"/>
+  <text x="135.0" y="314.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#a9b9a5" text-anchor="middle">Image publishers</text>
+  <text x="135.0" y="339.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">untrusted</text>
+  <rect x="300" y="80" width="260" height="80" rx="12" fill="#16251a" stroke="#f2a81d" stroke-width="1.8"/>
+  <text x="430.0" y="114.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#f2a81d" text-anchor="middle">Login</text>
+  <text x="430.0" y="139.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">bcrypt · lockout · CSRF header</text>
+  <rect x="300" y="180" width="260" height="80" rx="12" fill="#16251a" stroke="#f2a81d" stroke-width="1.8"/>
+  <text x="430.0" y="214.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#f2a81d" text-anchor="middle">Allowlist</text>
+  <text x="430.0" y="239.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">user ID + channel checked</text>
+  <rect x="300" y="280" width="260" height="80" rx="12" fill="#16251a" stroke="#f2a81d" stroke-width="1.8"/>
+  <text x="430.0" y="314.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#f2a81d" text-anchor="middle">Cooldown + pinning</text>
+  <text x="430.0" y="339.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">7 days · the exact digest</text>
+  <rect x="620" y="80" width="200" height="280" rx="12" fill="#16251a" stroke="#3fa34d" stroke-width="2.2"/>
+  <text x="720.0" y="124" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#3fa34d" text-anchor="middle">Mr-DNA</text>
+  <text x="720.0" y="172" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="middle">read-only filesystem</text>
+  <text x="720.0" y="202" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="middle">capabilities dropped</text>
+  <text x="720.0" y="232" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="middle">no-new-privileges</text>
+  <text x="720.0" y="262" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="middle">every action logged</text>
+  <text x="720.0" y="292" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="middle">with who did it</text>
+  <rect x="880" y="80" width="196" height="80" rx="12" fill="#16251a" stroke="#e5534b" stroke-width="1.8"/>
+  <text x="978.0" y="114.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e5534b" text-anchor="middle">Docker</text>
+  <text x="978.0" y="139.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">= root on the host</text>
+  <rect x="880" y="180" width="196" height="80" rx="12" fill="#16251a" stroke="#2c4a33" stroke-width="1.8"/>
+  <text x="978.0" y="214.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="middle">Registries</text>
+  <text x="978.0" y="239.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">read-only lookups</text>
+  <rect x="880" y="280" width="196" height="80" rx="12" fill="#16251a" stroke="#2c4a33" stroke-width="1.8"/>
+  <text x="978.0" y="314.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="middle">Release notes</text>
+  <text x="978.0" y="339.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">allowlisted sites only</text>
+  <line x1="242" y1="120.0" x2="297" y2="120.0" stroke="#4f8ff7" stroke-width="2" marker-end="url(#m4f8ff7)"/>
+  <line x1="562" y1="120.0" x2="617" y2="120.0" stroke="#f2a81d" stroke-width="2" marker-end="url(#mf2a81d)"/>
+  <line x1="822" y1="120.0" x2="877" y2="120.0" stroke="#e5534b" stroke-width="3" marker-end="url(#me5534b)"/>
+  <line x1="242" y1="220.0" x2="297" y2="220.0" stroke="#4f8ff7" stroke-width="2" marker-end="url(#m4f8ff7)"/>
+  <line x1="562" y1="220.0" x2="617" y2="220.0" stroke="#f2a81d" stroke-width="2" marker-end="url(#mf2a81d)"/>
+  <line x1="822" y1="220.0" x2="877" y2="220.0" stroke="#a9b9a5" stroke-width="2" marker-end="url(#ma9b9a5)"/>
+  <line x1="242" y1="320.0" x2="297" y2="320.0" stroke="#6f8a74" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#m6f8a74)"/>
+  <line x1="562" y1="320.0" x2="617" y2="320.0" stroke="#f2a81d" stroke-width="2" marker-end="url(#mf2a81d)"/>
+  <line x1="822" y1="320.0" x2="877" y2="320.0" stroke="#a9b9a5" stroke-width="2" marker-end="url(#ma9b9a5)"/>
+  <text x="545" y="404" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">Web UI and Discord users can only accept or refuse versions Mr-DNA offered for images you already run.</text>
+  <text x="545" y="426" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">They can't switch images, run commands or start new containers.</text>
+</svg>

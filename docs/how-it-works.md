@@ -16,21 +16,13 @@ A check runs on the schedule (`MRDNA_SCHEDULE`, default `0 4 * * *`), about 10 s
 start-up, and when you press **Check now**. A separate ticker every 15 minutes applies queued
 updates whose cooldown has ended, so they don't wait for the next nightly check.
 
-```mermaid
-flowchart TD
-  T(["Schedule · Check now · start-up"]) --> L["List running containers"]
-  L --> P{"Policy?"}
-  P -->|ignore| X["not checked"]
-  P -->|"auto · approve · notify"| Q["Ask the registry:<br/>digest of the current tag,<br/>newer tags of the same shape"]
-  Q --> N{"Anything new?"}
-  N -->|no| U["up to date"]
-  N -->|yes| O["Record an offer:<br/>version, pinned digest,<br/>first seen = now, release notes"]
-  O --> D["Post to Discord and the web UI"]
-  D --> W{"Policy?"}
-  W -->|notify| I["tell only"]
-  W -->|approve| A["wait for Approve, Update now or Skip"]
-  W -->|"auto, within its level"| C["queued: applies when the cooldown ends"]
-```
+1. List the running containers. Containers with the `ignore` policy are skipped.
+2. Ask each image's registry for the current tag's digest, and for newer tags of the same shape.
+3. Record each new version as an offer: the version, the digest the registry served (pinned),
+   *first seen = now*, and the release notes.
+4. Post it to Discord and the web UI.
+5. Then, by policy: `notify` only tells you; `approve` waits for your click; `auto` (within its
+   level) queues it to apply by itself when the cooldown ends.
 
 A compose service counts once, however many replicas it has. Mr-DNA never offers to replace
 itself; its own container is always `notify`.
@@ -63,10 +55,7 @@ PostgreSQL on 16), and `mrdna.track` limits a container to `digest` or `tags` up
 
 Each container's settings come from three places. Later ones win:
 
-```mermaid
-flowchart LR
-  E[".env defaults<br/>MRDNA_DEFAULT_POLICY"] --> L["Container labels<br/>mrdna.policy, ..."] --> W["Web UI Settings panel<br/>(saved in ./data)"]
-```
+**`.env` defaults → container labels → web UI Settings panel** (saved in `./data`)
 
 | Policy | What happens |
 |---|---|
@@ -82,27 +71,21 @@ offered for major updates.
 
 ## The life of an update
 
-Every offer is a row in Mr-DNA's database. These are its states:
+Every offer is a row in Mr-DNA's database. The drawing shows the usual path; the table lists every status.
 
-```mermaid
-stateDiagram-v2
-  [*] --> pending: new version found
-  [*] --> notify: policy is notify
-  pending --> approved: Approve, cooldown still running
-  pending --> applying: Approve after the cooldown, Update now, or auto when the cooldown ends
-  approved --> applying: cooldown ends, or Update now
-  pending --> skipped: Skip version
-  approved --> skipped: Skip version
-  notify --> skipped: Skip version
-  pending --> superseded: newer version, or tag re-pushed
-  approved --> superseded: tag re-pushed
-  applying --> applied: healthy, right digest
-  applying --> rolled_back: unhealthy, old version restored
-  applying --> failed: error, nothing changed
-  rolled_back --> applying: Retry
-  failed --> applying: Retry
-  applied --> [*]
-```
+![The life of an update: found, cooldown, tag checked again, deployed, health check, applied; with branches to skipped, retired and rolled back](img/lifecycle.svg)
+
+| Status | Meaning |
+|---|---|
+| `pending` | found; waiting for your decision (or, for `auto`, for its cooldown) |
+| `approved` | you approved it during the cooldown; it applies when the cooldown ends |
+| `applying` | being deployed right now |
+| `applied` | deployed and healthy |
+| `rolled_back` | was unhealthy, so the old version was restored. **Retry** is available |
+| `failed` | an error stopped the update; the reason is shown. **Retry** is available |
+| `notify` | policy `notify`: for information only |
+| `skipped` | you skipped this version |
+| `superseded` | replaced by a newer version, or retired because its tag was re-pushed |
 
 **Skip version** remembers that exact version, so it is never offered again, even after a restart.
 A newer version is offered normally.
@@ -113,16 +96,10 @@ Most poisoned images and hijacked releases are found and pulled within days. So 
 version waits **7 days** before it can apply (`MRDNA_COOLDOWN`, per container with
 `mrdna.cooldown` or the Settings panel, `0` turns it off).
 
-```text
-Day 0   1.27.0 appears. Mr-DNA pins its digest (sha256:abc...) and starts the clock.
-        The clock starts when Mr-DNA first sees it: registry timestamps are set by whoever
-        pushed, so they aren't trusted.
-Day 2   You press Approve. Status: approved (queued). Nothing changes yet.
-Day 7   Cooldown over. Before applying, Mr-DNA asks the registry again:
-          tag still points to sha256:abc...  → apply exactly that digest
-          tag now points elsewhere           → ⚠️ "tag re-pushed" warning, the queued update is
-                                               retired, the new content gets a fresh 7 days
-```
+![Cooldown timeline: on day 0 the version appears and its digest is pinned; on day 2 you approve; on day 7 Mr-DNA checks the tag still points to the pinned digest, then deploys it, or retires it with a warning if the tag was re-pushed](img/cooldown.svg)
+
+The clock starts when Mr-DNA **first sees** the version. Registry timestamps are set by whoever
+pushed the image, so they aren't trusted.
 
 - **⚡ Update now** is the override: it applies immediately, still deploying the pinned digest, and
   is recorded on the update and in the log as `COOLDOWN OVERRIDE`, with who pressed it.
@@ -134,27 +111,15 @@ Day 7   Cooldown over. Before applying, Mr-DNA asks the registry again:
 Mr-DNA never pulls "whatever the tag is now". It pulls the digest you reviewed, tags it locally,
 and tells compose not to pull:
 
-```mermaid
-sequenceDiagram
-  participant M as Mr-DNA
-  participant R as Registry
-  participant F as compose file
-  participant D as Docker
-  Note over M,R: queued and auto updates only
-  M->>R: does the tag still point to the pinned digest?
-  M->>D: pull image@pinned-digest, tag it as the new version
-  M->>F: rewrite the literal image: line (old bytes kept)
-  M->>D: docker compose up -d --no-deps --pull never
-  M->>D: wait until healthy
-  M->>D: is the running container on the pinned digest?
-  alt healthy and correct
-    M-->>M: applied (MRDNA_CLEANUP=true also removes the old image)
-  else unhealthy or wrong digest
-    M->>F: restore the original file bytes
-    M->>D: docker compose up -d --pull never (old image)
-    M-->>M: rolled back, Discord alert with 20 redacted log lines
-  end
-```
+1. *Queued and auto updates only:* check that the tag still points to the pinned digest. If it
+   doesn't, the update is retired with a warning instead.
+2. Pull `image@<pinned digest>` and tag it locally as the new version.
+3. Rewrite the literal `image:` line in the compose file (the old bytes are kept in memory).
+4. Run `docker compose up -d --no-deps --pull never`.
+5. Wait until the container is healthy, then confirm it runs the pinned digest.
+6. **Healthy and correct:** applied. `MRDNA_CLEANUP=true` also removes the old image.
+   **Otherwise:** the original file is restored, `docker compose up -d --pull never` brings back
+   the old image, and Discord gets an alert with 20 redacted log lines.
 
 Details per kind of container:
 

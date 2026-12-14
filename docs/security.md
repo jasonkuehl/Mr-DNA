@@ -31,25 +31,7 @@ marked 🔎.
 
 ## What Mr-DNA can and can't do
 
-```mermaid
-flowchart LR
-  subgraph you["People"]
-    W(("Web UI users")):::p
-    DU(("Allowed<br/>Discord users")):::p
-  end
-  subgraph md["Mr-DNA container (read-only, no capabilities but one)"]
-    UI["Web UI<br/>bcrypt login · lockout<br/>CSRF header · CSP"]
-    BOT["Discord bot<br/>user + channel allowlist"]
-    CORE["Update engine<br/>cooldown · digest pinning<br/>health check · rollback"]
-  end
-  W -->|"LAN / VPN / HTTPS"| UI --> CORE
-  DU -->|"buttons"| BOT --> CORE
-  CORE ==>|"root-equivalent"| DOCK[("Docker socket<br/>or socket proxy")]
-  CORE -->|"read-only lookups"| REG[("Registries")]
-  CORE -->|"allowlisted hosts only"| FORGE[("GitHub / Gitea")]
-  PUB(("Image publishers")) -.->|"new versions<br/>(untrusted until cooled down)"| REG
-  classDef p fill:#1f3d2b,stroke:#7bc47f,color:#fff
-```
+![Who can steer Mr-DNA: web UI users pass the login, Discord users pass the allowlist, and image publishers pass the cooldown and digest pinning, before reaching the hardened Mr-DNA container, which controls Docker (root on the host) and reads registries and allowlisted release-note sites](img/security.svg)
 
 **What people can do through Mr-DNA.** Web UI users and allowed Discord users can:
 - accept or refuse **versions Mr-DNA offered**, all from the repositories of images you already run;
@@ -147,15 +129,14 @@ To stop that:
 
 ## Network exposure
 
-```mermaid
-flowchart TD
-  Q{"Where do you open<br/>the web UI from?"} -->|"home LAN only"| A["Default is fine:<br/>MRDNA_BIND=0.0.0.0, port 8120"]
-  Q -->|"away from home"| B{"Have a VPN<br/>(WireGuard, Tailscale)?"}
-  B -->|yes| C["Use it. Keep 8120 LAN-only"]
-  B -->|no| D["Reverse proxy with HTTPS + its own login<br/>MRDNA_BIND=127.0.0.1<br/>MRDNA_TRUSTED_PROXIES=proxy IP"]
-  Q -->|"same host as a reverse proxy"| D
-  A --> T["Add HTTPS when you can:<br/>MRDNA_TLS_CERT / MRDNA_TLS_KEY"]
-```
+| You open the UI from | Do this |
+|---|---|
+| your home LAN only | the defaults are fine (port 8120) |
+| away from home, and you have a VPN (WireGuard, Tailscale) | use the VPN, and keep 8120 LAN-only |
+| away from home, without a VPN | a reverse proxy with HTTPS and its own login; `MRDNA_BIND=127.0.0.1`, `MRDNA_TRUSTED_PROXIES=<proxy IP>` |
+| a reverse proxy on the same host | the same: `MRDNA_BIND=127.0.0.1` and `MRDNA_TRUSTED_PROXIES` |
+
+Add HTTPS when you can (`MRDNA_TLS_CERT` / `MRDNA_TLS_KEY`, or at the proxy).
 
 **Never forward port 8120 from your router.** Discord needs no inbound access at all.
 

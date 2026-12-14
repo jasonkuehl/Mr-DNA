@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="970" height="420" viewBox="0 0 970 420" role="img" aria-label="How Mr-DNA fits together">
+  <title>How Mr-DNA fits together</title>
+  <defs><marker id="ma9b9a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a9b9a5"/></marker></defs>
+  <defs><marker id="m3fa34d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3fa34d"/></marker></defs>
+  <defs><marker id="m4f8ff7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4f8ff7"/></marker></defs>
+  <rect x="0" y="0" width="970" height="420" rx="16" fill="#0f1a12" stroke="#0f1a12" stroke-width="1.5"/>
+  <text x="150" y="44" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6f8a74" text-anchor="middle" letter-spacing="1.5">YOU USE</text>
+  <text x="485" y="44" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6f8a74" text-anchor="middle" letter-spacing="1.5">ON EACH DOCKER HOST</text>
+  <text x="825" y="44" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6f8a74" text-anchor="middle" letter-spacing="1.5">IT TALKS TO</text>
+  <rect x="20" y="88" width="260" height="92" rx="12" fill="#16251a" stroke="#4f8ff7" stroke-width="1.8"/>
+  <text x="150.0" y="128.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="middle">Discord channel</text>
+  <text x="150.0" y="153.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">Approve · Skip · Notes</text>
+  <rect x="20" y="238" width="260" height="92" rx="12" fill="#16251a" stroke="#4f8ff7" stroke-width="1.8"/>
+  <text x="150.0" y="268.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="middle">Web UI  :8120</text>
+  <text x="150.0" y="293.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">dashboard · settings · history</text>
+  <text x="150.0" y="312.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">LAN or VPN only</text>
+  <rect x="350" y="70" width="270" height="280" rx="12" fill="#16251a" stroke="#f2a81d" stroke-width="2.2"/>
+  <text x="485" y="108" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#f2a81d" text-anchor="middle">Mr-DNA</text>
+  <text x="374" y="150" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#f2a81d" text-anchor="start">1</text>
+  <text x="398" y="150" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="start">checks every night</text>
+  <text x="374" y="188" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#f2a81d" text-anchor="start">2</text>
+  <text x="398" y="188" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="start">posts new versions</text>
+  <text x="374" y="226" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#f2a81d" text-anchor="start">3</text>
+  <text x="398" y="226" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="start">waits out the cooldown</text>
+  <text x="374" y="264" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#f2a81d" text-anchor="start">4</text>
+  <text x="398" y="264" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="start">deploys what you approve</text>
+  <text x="374" y="302" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#f2a81d" text-anchor="start">5</text>
+  <text x="398" y="302" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="start">rolls back if unhealthy</text>
+  <rect x="710" y="70" width="240" height="80" rx="12" fill="#16251a" stroke="#3fa34d" stroke-width="1.8"/>
+  <text x="830.0" y="104.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="middle">Docker</text>
+  <text x="830.0" y="129.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">runs your compose stacks</text>
+  <rect x="710" y="170" width="240" height="80" rx="12" fill="#16251a" stroke="#2c4a33" stroke-width="1.8"/>
+  <text x="830.0" y="204.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="middle">Image registries</text>
+  <text x="830.0" y="229.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">Docker Hub, GHCR, ...</text>
+  <rect x="710" y="270" width="240" height="80" rx="12" fill="#16251a" stroke="#2c4a33" stroke-width="1.8"/>
+  <text x="830.0" y="304.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="middle">Release notes</text>
+  <text x="830.0" y="329.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">GitHub / Gitea releases</text>
+  <line x1="282" y1="134" x2="348" y2="134" stroke="#4f8ff7" stroke-width="2" marker-end="url(#m4f8ff7)"/>
+  <text x="315.0" y="125.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#a9b9a5" text-anchor="middle">buttons</text>
+  <line x1="282" y1="284" x2="348" y2="284" stroke="#4f8ff7" stroke-width="2" marker-end="url(#m4f8ff7)"/>
+  <text x="315.0" y="275.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#a9b9a5" text-anchor="middle">browser</text>
+  <line x1="622" y1="110" x2="708" y2="110" stroke="#3fa34d" stroke-width="2" marker-end="url(#m3fa34d)"/>
+  <text x="665.0" y="101.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#a9b9a5" text-anchor="middle">deploys</text>
+  <line x1="622" y1="210" x2="708" y2="210" stroke="#a9b9a5" stroke-width="2" marker-end="url(#ma9b9a5)"/>
+  <text x="665.0" y="201.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#a9b9a5" text-anchor="middle">checks</text>
+  <line x1="622" y1="310" x2="708" y2="310" stroke="#a9b9a5" stroke-width="2" marker-end="url(#ma9b9a5)"/>
+  <text x="665.0" y="301.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#a9b9a5" text-anchor="middle">reads</text>
+  <text x="485" y="396" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">The Discord bot connects outbound only: nothing on your network is exposed to the internet.</text>
+</svg>
