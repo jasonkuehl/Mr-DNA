@@ -90,7 +90,7 @@ These are read by `docker compose` on the host when it starts Mr-DNA, not by Mr-
 | Setting | Default | |
 |---|---|---|
 | `MRDNA_STACKS_DIR` | **required** | folder holding your compose stacks, mounted at the same path |
-| `MRDNA_IMAGE` | `ghcr.io/jasonkuehl/mr-dna:latest` | your own registry mirror, or a pinned `:<git-sha>` |
+| `MRDNA_IMAGE` | `ghcr.io/jasonkuehl/mr-dna:latest` | your own registry mirror, or a pinned version (`:0.1.0`, `:0.1`) |
 | `DOCKER_SOCK` | `/var/run/docker.sock` | host path of the socket; rootless: `/run/user/<uid>/docker.sock` |
 | `MRDNA_PORT` / `MRDNA_BIND` | `8120` / `0.0.0.0` | published port and address (`127.0.0.1` behind a local proxy) |
 | `PUID` / `PGID` | `0` / `0` | run as this user instead of root ([layouts](setup.md#2-pick-your-host-layout)) |

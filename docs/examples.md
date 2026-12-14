@@ -500,9 +500,12 @@ proxy.
 
 ### H. Pin Mr-DNA's own version
 
+Mr-DNA never updates itself, but it tells you (📣) when a newer version is out.
+
 ```ini
 # .env
-MRDNA_IMAGE=ghcr.io/jasonkuehl/mr-dna:3f2a9c1d8e7b   # a git commit tag
+MRDNA_IMAGE=ghcr.io/jasonkuehl/mr-dna:0.1.0   # exactly this release
+# MRDNA_IMAGE=ghcr.io/jasonkuehl/mr-dna:0.1   # the newest 0.1.x
 # or your own mirror:
 # MRDNA_IMAGE=registry.example.com/mirror/mr-dna:latest
 ```

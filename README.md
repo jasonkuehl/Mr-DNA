@@ -67,7 +67,8 @@ Discord bot, rootless Docker and the socket-proxy option.
 | [Security](docs/security.md) | what Mr-DNA can do, how it's locked down, and the checklist for your setup |
 | [Configuration](docs/configuration.md) | every `.env` setting and container label |
 | [Troubleshooting](docs/troubleshooting.md) | self-check messages and common problems, with fixes |
-| [Development](docs/development.md) | building, tests, CI and the code layout |
+| [Development](docs/development.md) | building, tests, CI, releasing and the code layout |
+| [Changelog](CHANGELOG.md) | what changed in each version |
 
 ## Security in one minute
 

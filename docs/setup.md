@@ -163,7 +163,9 @@ never replaces itself mid-run. To upgrade:
 docker compose pull && docker compose up -d
 ```
 
-To pin a version, set `MRDNA_IMAGE=ghcr.io/jasonkuehl/mr-dna:<git-sha>` in `.env`.
+To pin a version, set `MRDNA_IMAGE=ghcr.io/jasonkuehl/mr-dna:0.1.0` in `.env` (or `:0.1` for the
+newest 0.1.x). Mr-DNA still tells you when a newer version is out. Releases and their notes are
+on the [releases page](https://github.com/jasonkuehl/Mr-DNA/releases); [CHANGELOG.md](../CHANGELOG.md) has them all.
 
 <details><summary>Upgrading an early install that used a named volume</summary>
 

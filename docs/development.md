@@ -52,6 +52,19 @@ docker buildx imagetools inspect golang:1.27-alpine | grep -m1 Digest
 docker buildx imagetools inspect alpine:3.24 | grep -m1 Digest
 ```
 
+## Releasing
+
+1. Add a `## [X.Y.Z] - YYYY-MM-DD` section at the top of [CHANGELOG.md](../CHANGELOG.md) and
+   commit it to `main`.
+2. Tag that commit and push the tag:
+   ```bash
+   git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z
+   ```
+3. CI publishes the images `:X.Y.Z` and `:X.Y` (not `:latest`, which follows `main`) and creates
+   the Gitea release with that changelog section as its notes. It fails if the section is missing.
+4. Gitea is the source of truth; a daily sync job copies the tag and the release to GitHub after a
+   secret scan.
+
 ## Before a pull request
 
 ```bash
