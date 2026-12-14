@@ -81,3 +81,4 @@ h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: .08em; color: v
 .btn.warn { background: #4a2a10; border-color: var(--orange); }
 .p-cooldown { color: #9cc3ff; border-color: #2c4f8a; }
 .p-approved { color: #9cc3ff; border-color: #2c4f8a; }
+.alert { margin-top: 18px; padding: 12px 16px; border: 1px solid var(--red); border-radius: 10px; background: #2a1312; color: #ffd1cd; }

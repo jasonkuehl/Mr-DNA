@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -53,8 +54,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// Keep running if Docker is unreachable (daemon restarting, wrong socket
+	// mount): the UI shows the error and every check retries.
 	if _, err := app.docker.ListContainers(ctx, false); err != nil {
-		log.Fatalf("can't reach Docker at %s: %v", cfg.DockerSock, err)
+		msg := fmt.Sprintf("can't reach Docker at %s: %v", cfg.DockerSock, err)
+		log.Print(msg)
+		app.lastErr["docker"] = msg
 	}
 
 	if cfg.DiscordToken != "" {

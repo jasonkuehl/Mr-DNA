@@ -635,6 +635,13 @@ func (a *App) reportTargetError(key, msg string) {
 	a.notifyError(key, msg)
 }
 
+// DockerError returns the current "can't talk to Docker" error, if any.
+func (a *App) DockerError() string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.lastErr["docker"]
+}
+
 func (a *App) clearTargetError(key string) {
 	a.mu.Lock()
 	delete(a.lastErr, key)

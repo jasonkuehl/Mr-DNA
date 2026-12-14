@@ -161,7 +161,7 @@ func (w *Web) index(rw http.ResponseWriter, r *http.Request) {
 	events, _ := w.app.store.RecentEvents(40)
 	w.render(rw, "index.html", map[string]any{
 		"Host": w.app.cfg.HostName, "Rows": rows, "LastCheck": last, "Checking": checking,
-		"Recent": recent, "Events": events, "Counts": counts, "Pending": len(open),
+		"Recent": recent, "Events": events, "Counts": counts, "Pending": len(open), "DockerErr": w.app.DockerError(),
 		"ReadOnly": w.app.cfg.UIPassword == "", "Discord": w.app.discord != nil, "Schedule": w.app.cfg.Schedule,
 		"DefaultCooldown": w.app.cfg.Cooldown,
 	})
