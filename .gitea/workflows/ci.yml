@@ -96,15 +96,25 @@ jobs:
             -t "$IMAGE:$short" -t "$IMAGE:latest" --push .
           docker buildx imagetools inspect "$IMAGE:$short"
 
-      # The arm64 image actually starts: binary, docker CLI and compose plugin
-      # all run (under QEMU) and the healthcheck subcommand answers.
+      # The arm64 image actually runs: binary, docker CLI and compose plugin
+      # (selfcheck exits 1 without a Docker socket, which is expected here).
+      # Runs inside BuildKit, which emulates arm64 itself: a plain
+      # `docker run --platform linux/arm64` needs binfmt on the runner host,
+      # which the homelab runner doesn't get ("exec format error", run 2263).
       - name: Check the arm64 image runs
         if: (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         run: |
           short=${GITHUB_SHA::12}
-          docker run --rm --platform linux/arm64 --entrypoint sh "$IMAGE:$short" -c \
-            'set -e; uname -m; [ "$(uname -m)" = aarch64 ]; docker --version; docker compose version; mr-dna selfcheck >/dev/null 2>&1 || [ $? = 1 ]; echo arm64-ok'
-          docker image rm -f "$IMAGE:$short" >/dev/null 2>&1 || true
+          d=$(mktemp -d)
+          cat > "$d/Dockerfile" <<'EOF'
+          ARG IMG
+          FROM ${IMG}
+          RUN uname -m && [ "$(uname -m)" = aarch64 ] && docker --version && docker compose version && { mr-dna selfcheck >/dev/null 2>&1 || [ $? = 1 ]; } && echo arm64-ok
+          EOF
+          docker buildx build --platform linux/arm64 --build-arg IMG="$IMAGE:$short" --no-cache \
+            --progress plain --output type=cacheonly -f "$d/Dockerfile" "$d" 2>&1 | tee "$d/log"
+          grep -q arm64-ok "$d/log"
+          rm -rf "$d"
 
       # Gitea doesn't link container images to their repository by itself, so link this one and it
       # shows under the repo's Packages tab. 201 = linked now, 400 = already linked (both fine).
