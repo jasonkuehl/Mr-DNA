@@ -69,6 +69,10 @@ Auto levels, smallest to largest: `digest` < `patch` < `minor` < `major`.
 to `auto` up to this update's level, so the next ones of that size apply by themselves. It isn't
 offered for major updates.
 
+![Policy at a glance: approve asks about everything; auto applies updates up to its level and asks about bigger ones; notify only tells you; ignore isn't checked](img/policies.svg)
+
+[Compose examples](examples.md) shows each policy on a real compose file.
+
 ## The life of an update
 
 Every offer is a row in Mr-DNA's database. The drawing shows the usual path; the table lists every status.

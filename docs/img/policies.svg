@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="490" viewBox="0 0 900 490" role="img" aria-label="What each policy does with each kind of update">
+  <title>What each policy does with each kind of update</title>
+  <rect x="0" y="0" width="900" height="490" rx="16" fill="#0f1a12" stroke="#0f1a12" stroke-width="1.5"/>
+  <text x="40" y="40" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#e8efe4" text-anchor="start">Policy at a glance</text>
+  <text x="40" y="64" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="start">What Mr-DNA does when the newest release is a...</text>
+  <text x="320.0" y="106" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#a9b9a5" text-anchor="middle">rebuild (digest)</text>
+  <text x="480.0" y="106" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#a9b9a5" text-anchor="middle">patch  1.2.3 → 1.2.4</text>
+  <text x="640.0" y="106" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#a9b9a5" text-anchor="middle">minor  1.2 → 1.3</text>
+  <text x="800.0" y="106" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#a9b9a5" text-anchor="middle">major  1 → 2</text>
+  <text x="40" y="147.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#e8efe4" text-anchor="start">approve  (default)</text>
+  <rect x="244" y="122" width="152" height="40" rx="8" fill="#f2a81d" fill-opacity="0.18" stroke="#f2a81d" stroke-width="1.5"/>
+  <text x="320.0" y="147.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#f2a81d" text-anchor="middle">asks you</text>
+  <rect x="404" y="122" width="152" height="40" rx="8" fill="#f2a81d" fill-opacity="0.18" stroke="#f2a81d" stroke-width="1.5"/>
+  <text x="480.0" y="147.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#f2a81d" text-anchor="middle">asks you</text>
+  <rect x="564" y="122" width="152" height="40" rx="8" fill="#f2a81d" fill-opacity="0.18" stroke="#f2a81d" stroke-width="1.5"/>
+  <text x="640.0" y="147.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#f2a81d" text-anchor="middle">asks you</text>
+  <rect x="724" y="122" width="152" height="40" rx="8" fill="#f2a81d" fill-opacity="0.18" stroke="#f2a81d" stroke-width="1.5"/>
+  <text x="800.0" y="147.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#f2a81d" text-anchor="middle">asks you</text>
+  <text x="40" y="193.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#e8efe4" text-anchor="start">auto, level digest</text>
+  <rect x="244" y="168" width="152" height="40" rx="8" fill="#3fa34d" fill-opacity="0.18" stroke="#3fa34d" stroke-width="1.5"/>
+  <text x="320.0" y="193.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#3fa34d" text-anchor="middle">applies itself</text>
+  <rect x="404" y="168" width="152" height="40" rx="8" fill="#f2a81d" fill-opacity="0.18" stroke="#f2a81d" stroke-width="1.5"/>
+  <text x="480.0" y="193.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#f2a81d" text-anchor="middle">asks you</text>
+  <rect x="564" y="168" width="152" height="40" rx="8" fill="#f2a81d" fill-opacity="0.18" stroke="#f2a81d" stroke-width="1.5"/>
+  <text x="640.0" y="193.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#f2a81d" text-anchor="middle">asks you</text>
+  <rect x="724" y="168" width="152" height="40" rx="8" fill="#f2a81d" fill-opacity="0.18" stroke="#f2a81d" stroke-width="1.5"/>
+  <text x="800.0" y="193.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#f2a81d" text-anchor="middle">asks you</text>
+  <text x="40" y="239.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#e8efe4" text-anchor="start">auto, level patch</text>
+  <rect x="244" y="214" width="152" height="40" rx="8" fill="#3fa34d" fill-opacity="0.18" stroke="#3fa34d" stroke-width="1.5"/>
+  <text x="320.0" y="239.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#3fa34d" text-anchor="middle">applies itself</text>
+  <rect x="404" y="214" width="152" height="40" rx="8" fill="#3fa34d" fill-opacity="0.18" stroke="#3fa34d" stroke-width="1.5"/>
+  <text x="480.0" y="239.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#3fa34d" text-anchor="middle">applies itself</text>
+  <rect x="564" y="214" width="152" height="40" rx="8" fill="#f2a81d" fill-opacity="0.18" stroke="#f2a81d" stroke-width="1.5"/>
+  <text x="640.0" y="239.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#f2a81d" text-anchor="middle">asks you</text>
+  <rect x="724" y="214" width="152" height="40" rx="8" fill="#f2a81d" fill-opacity="0.18" stroke="#f2a81d" stroke-width="1.5"/>
+  <text x="800.0" y="239.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#f2a81d" text-anchor="middle">asks you</text>
+  <text x="40" y="285.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#e8efe4" text-anchor="start">auto, level minor</text>
+  <rect x="244" y="260" width="152" height="40" rx="8" fill="#3fa34d" fill-opacity="0.18" stroke="#3fa34d" stroke-width="1.5"/>
+  <text x="320.0" y="285.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#3fa34d" text-anchor="middle">applies itself</text>
+  <rect x="404" y="260" width="152" height="40" rx="8" fill="#3fa34d" fill-opacity="0.18" stroke="#3fa34d" stroke-width="1.5"/>
+  <text x="480.0" y="285.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#3fa34d" text-anchor="middle">applies itself</text>
+  <rect x="564" y="260" width="152" height="40" rx="8" fill="#3fa34d" fill-opacity="0.18" stroke="#3fa34d" stroke-width="1.5"/>
+  <text x="640.0" y="285.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#3fa34d" text-anchor="middle">applies itself</text>
+  <rect x="724" y="260" width="152" height="40" rx="8" fill="#f2a81d" fill-opacity="0.18" stroke="#f2a81d" stroke-width="1.5"/>
+  <text x="800.0" y="285.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#f2a81d" text-anchor="middle">asks you</text>
+  <text x="40" y="331.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#e8efe4" text-anchor="start">auto, level major</text>
+  <rect x="244" y="306" width="152" height="40" rx="8" fill="#3fa34d" fill-opacity="0.18" stroke="#3fa34d" stroke-width="1.5"/>
+  <text x="320.0" y="331.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#3fa34d" text-anchor="middle">applies itself</text>
+  <rect x="404" y="306" width="152" height="40" rx="8" fill="#3fa34d" fill-opacity="0.18" stroke="#3fa34d" stroke-width="1.5"/>
+  <text x="480.0" y="331.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#3fa34d" text-anchor="middle">applies itself</text>
+  <rect x="564" y="306" width="152" height="40" rx="8" fill="#3fa34d" fill-opacity="0.18" stroke="#3fa34d" stroke-width="1.5"/>
+  <text x="640.0" y="331.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#3fa34d" text-anchor="middle">applies itself</text>
+  <rect x="724" y="306" width="152" height="40" rx="8" fill="#3fa34d" fill-opacity="0.18" stroke="#3fa34d" stroke-width="1.5"/>
+  <text x="800.0" y="331.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#3fa34d" text-anchor="middle">applies itself</text>
+  <text x="40" y="377.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#e8efe4" text-anchor="start">notify</text>
+  <rect x="244" y="352" width="152" height="40" rx="8" fill="#4f8ff7" fill-opacity="0.18" stroke="#4f8ff7" stroke-width="1.5"/>
+  <text x="320.0" y="377.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#4f8ff7" text-anchor="middle">tells you</text>
+  <rect x="404" y="352" width="152" height="40" rx="8" fill="#4f8ff7" fill-opacity="0.18" stroke="#4f8ff7" stroke-width="1.5"/>
+  <text x="480.0" y="377.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#4f8ff7" text-anchor="middle">tells you</text>
+  <rect x="564" y="352" width="152" height="40" rx="8" fill="#4f8ff7" fill-opacity="0.18" stroke="#4f8ff7" stroke-width="1.5"/>
+  <text x="640.0" y="377.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#4f8ff7" text-anchor="middle">tells you</text>
+  <rect x="724" y="352" width="152" height="40" rx="8" fill="#4f8ff7" fill-opacity="0.18" stroke="#4f8ff7" stroke-width="1.5"/>
+  <text x="800.0" y="377.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#4f8ff7" text-anchor="middle">tells you</text>
+  <text x="40" y="423.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#e8efe4" text-anchor="start">ignore</text>
+  <rect x="244" y="398" width="152" height="40" rx="8" fill="#6f8a74" fill-opacity="0.18" stroke="#6f8a74" stroke-width="1.5"/>
+  <text x="320.0" y="423.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#6f8a74" text-anchor="middle">not checked</text>
+  <rect x="404" y="398" width="152" height="40" rx="8" fill="#6f8a74" fill-opacity="0.18" stroke="#6f8a74" stroke-width="1.5"/>
+  <text x="480.0" y="423.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#6f8a74" text-anchor="middle">not checked</text>
+  <rect x="564" y="398" width="152" height="40" rx="8" fill="#6f8a74" fill-opacity="0.18" stroke="#6f8a74" stroke-width="1.5"/>
+  <text x="640.0" y="423.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#6f8a74" text-anchor="middle">not checked</text>
+  <rect x="724" y="398" width="152" height="40" rx="8" fill="#6f8a74" fill-opacity="0.18" stroke="#6f8a74" stroke-width="1.5"/>
+  <text x="800.0" y="423.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#6f8a74" text-anchor="middle">not checked</text>
+  <text x="40" y="466" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="start">Auto updates still wait out the cooldown (7 days by default). "Asks you" = Discord buttons + web UI.</text>
+</svg>

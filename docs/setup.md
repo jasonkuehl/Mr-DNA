@@ -121,6 +121,7 @@ services:
       mrdna.track: digest            # only "same tag, new build"
 ```
 
+[Compose examples](examples.md) shows every option with a table of what happens;
 [How it works → Policies](how-it-works.md#policies) explains the options;
 [Configuration → Labels](configuration.md#container-labels) lists them all.
 

@@ -218,8 +218,34 @@ def security():
     s.save("security.svg")
 
 
+def policy_matrix():
+    s = Svg(900, 490, "What each policy does with each kind of update")
+    s.text(40, 40, "Policy at a glance", 18, TEXT, 700, "start")
+    s.text(40, 64, "What Mr-DNA does when the newest release is a...", 13, MUTED, 400, "start", maxw=600)
+    cols = ["rebuild (digest)", "patch  1.2.3 → 1.2.4", "minor  1.2 → 1.3", "major  1 → 2"]
+    rows = [("approve  (default)", "AAAA"), ("auto, level digest", "GAAA"), ("auto, level patch", "GGAA"),
+            ("auto, level minor", "GGGA"), ("auto, level major", "GGGG"), ("notify", "TTTT"), ("ignore", "OOOO")]
+    kinds = {"G": ("applies itself", GREEN), "A": ("asks you", AMBER), "T": ("tells you", BLUE), "O": ("not checked", GREY)}
+    x0, y0, lw, cw, rh = 40, 90, 200, 160, 40
+    for j, c in enumerate(cols):
+        s.text(x0 + lw + j * cw + cw / 2, y0 + 16, c, 12, MUTED, 700, maxw=cw - 8)
+    for i, (name, cells) in enumerate(rows):
+        y = y0 + 32 + i * (rh + 6)
+        s.text(x0, y + rh / 2 + 5, name, 14, TEXT, 600, "start", maxw=lw - 10)
+        for j, k in enumerate(cells):
+            label, color = kinds[k]
+            cx = x0 + lw + j * cw
+            s.rect(cx + 4, y, cw - 8, rh, color, color, rx=8, sw=1.5, opacity=0.18)
+            s.text(cx + cw / 2, y + rh / 2 + 5, label, 13, color, 700, maxw=cw - 16)
+    ly = y0 + 32 + len(rows) * (rh + 6) + 22
+    s.text(40, ly, "Auto updates still wait out the cooldown (7 days by default). \"Asks you\" = Discord buttons + web UI.",
+           13, MUTED, 400, "start", maxw=820)
+    s.save("policies.svg")
+
+
 if __name__ == "__main__":
     overview()
     lifecycle()
     cooldown()
     security()
+    policy_matrix()

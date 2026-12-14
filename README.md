@@ -62,6 +62,7 @@ Discord bot, rootless Docker and the socket-proxy option.
 | Guide | Read it for |
 |---|---|
 | [Setup](docs/setup.md) | install, host layouts, Discord bot, first run, backups, upgrades |
+| [Compose examples](docs/examples.md) | copy-paste labels and `.env` setups, each with a table of what happens |
 | [How it works](docs/how-it-works.md) | checks, version matching, policies, cooldown, apply and rollback, with diagrams |
 | [Security](docs/security.md) | what Mr-DNA can do, how it's locked down, and the checklist for your setup |
 | [Configuration](docs/configuration.md) | every `.env` setting and container label |
