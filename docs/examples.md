@@ -391,9 +391,9 @@ MRDNA_HOST_NAME=docker-host-1
 MRDNA_STACKS_DIR=/opt/stacks                 # where your compose folders live
 TZ=America/New_York
 MRDNA_UI_PASSWORD='$2a$12$...'               # from: docker run --rm -it ghcr.io/jasonkuehl/mr-dna hash-password
-DISCORD_BOT_TOKEN=...
-DISCORD_CHANNEL_ID=123456789012345678
-DISCORD_ALLOWED_USERS=234567890123456789
+DISCORD_BOT_TOKEN=<bot token>
+DISCORD_CHANNEL_ID=<channel ID>
+DISCORD_ALLOWED_USERS=<your user ID>
 MRDNA_PUBLIC_URL=http://docker-host-1:8120
 ```
 

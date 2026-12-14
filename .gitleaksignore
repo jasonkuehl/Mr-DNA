@@ -3,3 +3,5 @@
 60b12bc948105ad7be47084c905d8b9e1683dea2:security_test.go:jwt:134
 60b12bc948105ad7be47084c905d8b9e1683dea2:security_test.go:generic-api-key:133
 60b12bc948105ad7be47084c905d8b9e1683dea2:security_test.go:generic-api-key:140
+0d8d8a05e6be9fa48aa0afddce7aa8b34f357e93:docs/examples.md:discord-client-id:395
+0d8d8a05e6be9fa48aa0afddce7aa8b34f357e93:docs/examples.md:discord-client-id:396
