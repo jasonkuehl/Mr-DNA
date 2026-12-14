@@ -269,6 +269,10 @@ Mr-DNA holds the Docker socket, which is root on the host, so treat its UI like 
 * The dashboard shows a yellow banner for any of these that isn't set up.
 * The image's base layers are pinned by digest and CI rebuilds it weekly for Alpine fixes.
 
+The image is published for **linux/amd64 and linux/arm64** (Raspberry Pi 4/5 with a 64-bit OS,
+ARM servers); Docker picks the right one. Mr-DNA compares digests for its own architecture
+(`MRDNA_PLATFORM`, default `linux/<arch>`).
+
 ## Moving from the named volume (first installs before ./data)
 
 ```bash

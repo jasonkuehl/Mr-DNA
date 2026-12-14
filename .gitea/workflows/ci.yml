@@ -4,7 +4,8 @@
 # containers get a Docker socket, which the build and smoke test need. The
 # ext/storage/fleet runners on the git host deliberately have no Docker.
 #
-# Pushes git.yolo.fail/invader/mr-dna:latest and :<sha> on pushes to main.
+# Pushes git.yolo.fail/invader/mr-dna:latest and :<sha> (linux/amd64 + linux/arm64)
+# on pushes to main, the weekly schedule and manual runs.
 # Needs the user-level Actions secret REGISTRY_TOKEN (package-only personal
 # access token): Gitea 1.27's registry rejects the job token.
 name: CI
@@ -67,7 +68,17 @@ jobs:
       - name: Smoke test the image
         run: tests/smoke.sh "$IMAGE:$TAG"
 
-      - name: Push to Gitea registry
+      # Multi-arch publish (amd64 + arm64) on main. Go cross-compiles natively;
+      # QEMU only runs the runtime stage's apk step for arm64.
+      - name: Set up QEMU (arm64 emulation)
+        if: (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        uses: https://git.yolo.fail/actions/docker-setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        if: (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        uses: https://git.yolo.fail/actions/docker-setup-buildx-action@v4
+
+      - name: Push to Gitea registry (linux/amd64 + linux/arm64)
         if: (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         env:
           REGISTRY_USER: ${{ github.repository_owner }}
@@ -78,10 +89,22 @@ jobs:
           fi
           echo "$REGISTRY_TOKEN" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
           short=${GITHUB_SHA::12}
-          docker tag "$IMAGE:$TAG" "$IMAGE:$short"
-          docker tag "$IMAGE:$TAG" "$IMAGE:latest"
-          docker push "$IMAGE:$short"
-          docker push "$IMAGE:latest"
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --build-arg VERSION="$short" \
+            --cache-from "type=registry,ref=$IMAGE:buildcache" \
+            --cache-to "type=registry,ref=$IMAGE:buildcache,mode=max" \
+            -t "$IMAGE:$short" -t "$IMAGE:latest" --push .
+          docker buildx imagetools inspect "$IMAGE:$short"
+
+      # The arm64 image actually starts: binary, docker CLI and compose plugin
+      # all run (under QEMU) and the healthcheck subcommand answers.
+      - name: Check the arm64 image runs
+        if: (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        run: |
+          short=${GITHUB_SHA::12}
+          docker run --rm --platform linux/arm64 --entrypoint sh "$IMAGE:$short" -c \
+            'set -e; uname -m; [ "$(uname -m)" = aarch64 ]; docker --version; docker compose version; mr-dna selfcheck >/dev/null 2>&1 || [ $? = 1 ]; echo arm64-ok'
+          docker image rm -f "$IMAGE:$short" >/dev/null 2>&1 || true
 
       # Gitea doesn't link container images to their repository by itself, so link this one and it
       # shows under the repo's Packages tab. 201 = linked now, 400 = already linked (both fine).

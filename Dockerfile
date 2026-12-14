@@ -1,7 +1,12 @@
 # syntax=docker/dockerfile:1
 # Base images pinned by digest (tag kept for readability). Refresh with:
 #   docker buildx imagetools inspect golang:1.27-alpine | grep -m1 Digest
-FROM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
+# The build stage always runs on the build machine's own architecture and
+# cross-compiles (pure Go, CGO off), so multi-arch builds only emulate the
+# small runtime stage.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
+ARG TARGETOS
+ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -9,7 +14,7 @@ COPY *.go ./
 COPY web ./web
 ARG VERSION=dev
 RUN go vet ./... && go test ./... && \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /mr-dna .
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /mr-dna .
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 # docker CLI + compose plugin: compose-managed services are updated with
