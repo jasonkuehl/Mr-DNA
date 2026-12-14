@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"html/template"
@@ -17,9 +16,22 @@ import (
 //go:embed web
 var webFS embed.FS
 
+type ctxKey int
+
+const userKey ctxKey = 0
+
+// who is the signed-in user, for the update/event records.
+func who(r *http.Request) string {
+	if u, ok := r.Context().Value(userKey).(string); ok && u != "" {
+		return "web:" + u
+	}
+	return "web"
+}
+
 type Web struct {
-	app  *App
-	tmpl *template.Template
+	authn *Auth
+	app   *App
+	tmpl  *template.Template
 }
 
 func NewWeb(app *App) (*Web, error) {
@@ -62,7 +74,7 @@ func NewWeb(app *App) (*Web, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Web{app: app, tmpl: t}, nil
+	return &Web{app: app, tmpl: t, authn: NewAuth(app.cfg)}, nil
 }
 
 func (w *Web) Handler() http.Handler {
@@ -85,28 +97,43 @@ func secureHeaders(h http.Handler) http.Handler {
 		rw.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
 		rw.Header().Set("X-Content-Type-Options", "nosniff")
 		rw.Header().Set("Referrer-Policy", "same-origin")
+		if r.TLS != nil {
+			rw.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		h.ServeHTTP(rw, r)
 	})
 }
 
-// auth: with MRDNA_UI_PASSWORD set, everything except /healthz needs basic auth.
-// Without it, the UI is read-only (writes are refused in write()).
+// auth: with UI users configured, everything except /healthz needs basic
+// auth; repeated failures lock the client IP out. Without users the UI is
+// read-only (writes are refused in write()).
 func (w *Web) auth(h http.Handler) http.Handler {
-	cfg := w.app.cfg
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if cfg.UIPassword == "" || r.URL.Path == "/healthz" {
+		if !w.authn.Enabled() || r.URL.Path == "/healthz" {
 			h.ServeHTTP(rw, r)
 			return
 		}
+		ip := w.authn.ClientIP(r)
+		if locked, left := w.authn.Locked(ip); locked {
+			rw.Header().Set("Retry-After", strconv.Itoa(int(left.Seconds())+1))
+			http.Error(rw, "too many failed logins: try again in "+left.Round(time.Minute).String(), http.StatusTooManyRequests)
+			return
+		}
 		u, p, ok := r.BasicAuth()
-		uOK := subtle.ConstantTimeCompare([]byte(u), []byte(cfg.UIUser)) == 1
-		pOK := subtle.ConstantTimeCompare([]byte(p), []byte(cfg.UIPassword)) == 1
-		if !ok || !uOK || !pOK {
+		name, good := "", false
+		if ok {
+			name, good = w.authn.Check(u, p)
+		}
+		if !good {
+			if ok { // a browser's first credential-less request isn't a failure
+				w.authn.Fail(ip, u)
+			}
 			rw.Header().Set("WWW-Authenticate", `Basic realm="Mr-DNA", charset="UTF-8"`)
 			http.Error(rw, "authentication required", http.StatusUnauthorized)
 			return
 		}
-		h.ServeHTTP(rw, r)
+		w.authn.Success(ip)
+		h.ServeHTTP(rw, r.WithContext(context.WithValue(r.Context(), userKey, name)))
 	})
 }
 
@@ -115,8 +142,8 @@ func (w *Web) auth(h http.Handler) http.Handler {
 // without a CORS preflight we never allow.
 func (w *Web) write(h http.HandlerFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
-		if w.app.cfg.UIPassword == "" {
-			jsonErr(rw, http.StatusForbidden, "web UI is read-only: set MRDNA_UI_PASSWORD to enable actions (Discord buttons still work)")
+		if !w.authn.Enabled() {
+			jsonErr(rw, http.StatusForbidden, "web UI is read-only: set MRDNA_UI_USERS or MRDNA_UI_PASSWORD to enable actions (Discord buttons still work)")
 			return
 		}
 		if r.Header.Get("X-MrDNA") != "1" {
@@ -161,8 +188,8 @@ func (w *Web) index(rw http.ResponseWriter, r *http.Request) {
 	events, _ := w.app.store.RecentEvents(40)
 	w.render(rw, "index.html", map[string]any{
 		"Host": w.app.cfg.HostName, "Rows": rows, "LastCheck": last, "Checking": checking,
-		"Recent": recent, "Events": events, "Counts": counts, "Pending": len(open), "DockerErr": w.app.DockerError(),
-		"ReadOnly": w.app.cfg.UIPassword == "", "Discord": w.app.discord != nil, "Schedule": w.app.cfg.Schedule,
+		"Recent": recent, "Events": events, "Counts": counts, "Pending": len(open), "DockerErr": w.app.DockerError(), "Warnings": w.securityWarnings(),
+		"ReadOnly": !w.authn.Enabled(), "Discord": w.app.discord != nil, "Schedule": w.app.cfg.Schedule,
 		"DefaultCooldown": w.app.cfg.Cooldown,
 	})
 }
@@ -176,7 +203,7 @@ func (w *Web) update(rw http.ResponseWriter, r *http.Request) {
 	}
 	w.app.fillReady(u)
 	w.render(rw, "update.html", map[string]any{
-		"Host": w.app.cfg.HostName, "U": u, "T": w.app.target(u.Key), "ReadOnly": w.app.cfg.UIPassword == "",
+		"Host": w.app.cfg.HostName, "U": u, "T": w.app.target(u.Key), "ReadOnly": !w.authn.Enabled(),
 	})
 }
 
@@ -202,7 +229,7 @@ func (w *Web) apiUpdate(rw http.ResponseWriter, r *http.Request) {
 		jsonErr(rw, http.StatusBadRequest, "bad id")
 		return
 	}
-	who := "web:" + w.app.cfg.UIUser
+	who := who(r)
 	msg := "Done."
 	switch r.PathValue("action") {
 	case "approve":
@@ -231,7 +258,7 @@ func (w *Web) apiSettings(rw http.ResponseWriter, r *http.Request) {
 		jsonErr(rw, http.StatusBadRequest, "bad JSON")
 		return
 	}
-	if err := w.app.SaveSettings(o, "web:"+w.app.cfg.UIUser); err != nil {
+	if err := w.app.SaveSettings(o, who(r)); err != nil {
 		jsonErr(rw, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -240,4 +267,25 @@ func (w *Web) apiSettings(rw http.ResponseWriter, r *http.Request) {
 		msg = "Reset to labels/defaults. Re-checking " + o.Key + "…"
 	}
 	jsonOK(rw, map[string]string{"ok": msg})
+}
+
+// securityWarnings lists risky settings, shown as a banner on the dashboard.
+func (w *Web) securityWarnings() []string {
+	cfg := w.app.cfg
+	var out []string
+	if !w.authn.Enabled() {
+		out = append(out, "No web UI login configured, so the UI is read-only and visible to anyone who can reach it. Set MRDNA_UI_USERS (or MRDNA_UI_PASSWORD).")
+	}
+	for _, u := range cfg.UIUsers {
+		if !u.isHash && len(u.secret) < 12 {
+			out = append(out, "User \""+u.name+"\" has a short password (under 12 characters).")
+		}
+	}
+	if w.app.discord != nil && len(cfg.DiscordUsers) == 0 {
+		out = append(out, "DISCORD_ALLOWED_USERS is empty: anyone who can see the Discord channel can approve updates and override cooldowns.")
+	}
+	if cfg.TLSCert == "" && len(cfg.TrustedProxies) == 0 && w.authn.Enabled() {
+		out = append(out, "The UI is served over plain HTTP, so passwords cross the network unencrypted. Set MRDNA_TLS_CERT/MRDNA_TLS_KEY or put it behind an HTTPS reverse proxy (and set MRDNA_TRUSTED_PROXIES).")
+	}
+	return out
 }

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -34,6 +35,7 @@ type release struct {
 }
 
 type NotesFetcher struct {
+	allowed     map[string]bool // forge hosts we may call (SSRF guard)
 	githubToken string
 	http        *http.Client
 	mu          sync.Mutex
@@ -46,8 +48,30 @@ type cachedReleases struct {
 	err  error
 }
 
-func NewNotesFetcher(token string) *NotesFetcher {
-	return &NotesFetcher{githubToken: token, http: &http.Client{Timeout: 20 * time.Second}, cache: map[string]cachedReleases{}}
+// maxReleasesBody caps a releases API response (50 releases with long notes
+// are well under this); anything bigger is refused, not buffered.
+const maxReleasesBody = 8 << 20
+
+func NewNotesFetcher(token string, hosts []string) *NotesFetcher {
+	allowed := map[string]bool{}
+	for _, h := range hosts {
+		allowed[strings.ToLower(h)] = true
+	}
+	return &NotesFetcher{allowed: allowed, githubToken: token, cache: map[string]cachedReleases{},
+		http: &http.Client{
+			Timeout: 20 * time.Second,
+			// Don't follow redirects off the allowed host.
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 3 {
+					return fmt.Errorf("too many redirects")
+				}
+				h := strings.ToLower(req.URL.Hostname())
+				if h != "api.github.com" && !allowed[h] {
+					return fmt.Errorf("redirect to %s is not an allowed forge host", h)
+				}
+				return nil
+			},
+		}}
 }
 
 var repoURLRe = regexp.MustCompile(`^(?:https?://|git@)?([A-Za-z0-9.-]+\.[A-Za-z]{2,})[/:]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$`)
@@ -177,7 +201,7 @@ func (f *NotesFetcher) releases(ctx context.Context, host, owner, repo string) (
 		defer resp.Body.Close()
 		switch {
 		case resp.StatusCode == 200:
-			err = json.NewDecoder(resp.Body).Decode(&rels)
+			err = json.NewDecoder(io.LimitReader(resp.Body, maxReleasesBody)).Decode(&rels)
 		case resp.StatusCode == 403 || resp.StatusCode == 429:
 			err = fmt.Errorf("%s rate-limited release lookups (HTTP %d); set GITHUB_TOKEN", host, resp.StatusCode)
 		default:
@@ -209,6 +233,12 @@ func (f *NotesFetcher) For(ctx context.Context, src, fromTag, toTag, kind string
 	}
 	n := Notes{SourceURL: fmt.Sprintf("https://%s/%s/%s", host, owner, repo)}
 	n.URL = n.SourceURL + "/releases"
+	if !f.allowed[host] {
+		// The source comes from image labels, which the image author controls:
+		// only call forges you've allowed, never arbitrary (internal) hosts.
+		n.Text = "_Release notes from " + host + " aren't fetched: add it to MRDNA_FORGE_HOSTS to allow it._"
+		return n
+	}
 	rels, err := f.releases(ctx, host, owner, repo)
 	if err != nil {
 		n.Text = "_Couldn't load release notes: " + err.Error() + "_"

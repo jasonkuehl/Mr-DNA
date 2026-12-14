@@ -47,6 +47,9 @@ func NewDiscord(app *App, token, channel, host string) (*Discord, error) {
 	if err := s.Open(); err != nil {
 		return nil, fmt.Errorf("discord connect: %w", err)
 	}
+	if len(app.cfg.DiscordUsers) == 0 {
+		log.Printf("discord: WARNING: DISCORD_ALLOWED_USERS is empty, so anyone who can see the channel can approve and override updates")
+	}
 	return d, nil
 }
 
@@ -239,6 +242,16 @@ func (d *Discord) onInteraction(s *discordgo.Session, i *discordgo.InteractionCr
 	if len(parts) != 4 || parts[0] != "mrdna" || parts[1] != d.host {
 		return // another host's button: let that host answer
 	}
+	if i.ChannelID != d.channel {
+		// Only Mr-DNA's own channel counts; refuse buttons anywhere else
+		// (e.g. the bot was added to another server).
+		_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+			Type: discordgo.InteractionResponseChannelMessageWithSource,
+			Data: &discordgo.InteractionResponseData{Content: "🚫 Mr-DNA only takes actions from its configured channel.", Flags: discordgo.MessageFlagsEphemeral},
+		})
+		log.Printf("discord: refused %s from channel %s (configured: %s)", parts[2], i.ChannelID, d.channel)
+		return
+	}
 	action := parts[2]
 	id, err := strconv.ParseInt(parts[3], 10, 64)
 	if err != nil {
@@ -359,9 +372,11 @@ func (a *App) notifyResult(u *Update, logs string) {
 	if final && u.Status != "applied" && u.DiscordMsg != "" {
 		msg := strings.TrimSpace(a.cfg.DiscordMention + " ❌ **[" + a.cfg.HostName + "] " + u.Key + "** update " + u.Label() + " " +
 			strings.ReplaceAll(u.Status, "_", " ") + ".")
-		e := &discordgo.MessageEmbed{Color: colFail, Description: truncate(u.Detail, 1500)}
-		if strings.TrimSpace(logs) != "" {
-			e.Fields = []*discordgo.MessageEmbedField{{Name: "Last log lines", Value: "```\n" + truncate(lastLines(logs, 20), 950) + "\n```"}}
+		e := &discordgo.MessageEmbed{Color: colFail, Description: truncate(redact(u.Detail), 1500)}
+		if strings.TrimSpace(logs) != "" && a.cfg.DiscordLogs {
+			// Discord is a third party: never send raw logs, they can hold secrets.
+			body := strings.ReplaceAll(redact(lastLines(logs, 20)), "```", "` ` `")
+			e.Fields = []*discordgo.MessageEmbedField{{Name: "Last log lines (redacted)", Value: "```\n" + truncate(body, 950) + "\n```"}}
 		}
 		a.discord.Send(msg, e)
 	}

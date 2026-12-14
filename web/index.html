@@ -25,6 +25,7 @@
 {{define "kind"}}<span class="kind k-{{.}}">{{.}}</span>{{end}}
 
 {{define "index.html"}}{{template "head" .}}
+{{if .Warnings}}<div class="alert warnbox" role="status"><b>🔐 Security settings to review</b><ul>{{range .Warnings}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{if .DockerErr}}<div class="alert" role="alert">⚠️ <b>Docker unreachable.</b> {{.DockerErr}}. Check the socket mount; Mr-DNA retries on every check.</div>{{end}}
 <section class="bar">
   <div class="stats">

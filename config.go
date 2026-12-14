@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -33,9 +34,18 @@ type Config struct {
 	DiscordUsers   []string // user IDs allowed to press buttons; empty = anyone in the channel
 
 	GitHubToken string
-	UIUser      string
-	UIPassword  string // empty = web UI is read-only
-	PublicURL   string // link to this host's UI in Discord messages
+	ForgeHosts  []string // hosts release notes may be fetched from (SSRF guard)
+
+	UIUsers        []uiUser // empty = web UI is read-only
+	TrustedProxies []*net.IPNet
+	LoginMaxFails  int
+	LoginWindow    time.Duration
+	LoginLockout   time.Duration
+	TLSCert        string
+	TLSKey         string
+	PublicURL      string // link to this host's UI in Discord messages
+
+	DiscordLogs bool // include (redacted) container log lines in failure alerts
 }
 
 func env(k, def string) string {
@@ -77,9 +87,48 @@ func LoadConfig() (*Config, error) {
 		DiscordChannel: env("DISCORD_CHANNEL_ID", ""),
 		DiscordMention: env("DISCORD_MENTION", ""),
 		GitHubToken:    env("GITHUB_TOKEN", ""),
-		UIUser:         env("MRDNA_UI_USER", "admin"),
-		UIPassword:     env("MRDNA_UI_PASSWORD", ""),
+		TLSCert:        env("MRDNA_TLS_CERT", ""),
+		TLSKey:         env("MRDNA_TLS_KEY", ""),
 		PublicURL:      strings.TrimRight(env("MRDNA_PUBLIC_URL", ""), "/"),
+		DiscordLogs:    envBool("MRDNA_DISCORD_LOGS", true),
+	}
+	for _, h := range splitList(env("MRDNA_FORGE_HOSTS", "github.com")) {
+		c.ForgeHosts = append(c.ForgeHosts, strings.ToLower(h))
+	}
+
+	// UI users: MRDNA_UI_USERS (name:password[,…], bcrypt hashes allowed),
+	// plus the single-user MRDNA_UI_USER/MRDNA_UI_PASSWORD pair.
+	users, err := parseUsers(env("MRDNA_UI_USERS", ""))
+	if err != nil {
+		return nil, err
+	}
+	if pw := env("MRDNA_UI_PASSWORD", ""); pw != "" {
+		more, err := parseUsers(env("MRDNA_UI_USER", "admin") + ":" + pw)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range users {
+			if u.name == more[0].name {
+				return nil, fmt.Errorf("user %q is set in both MRDNA_UI_USERS and MRDNA_UI_USER", u.name)
+			}
+		}
+		users = append(users, more...)
+	}
+	c.UIUsers = users
+	if c.TrustedProxies, err = parseCIDRs(env("MRDNA_TRUSTED_PROXIES", "")); err != nil {
+		return nil, err
+	}
+	if c.LoginMaxFails, err = strconv.Atoi(env("MRDNA_LOGIN_MAX_FAILS", "10")); err != nil || c.LoginMaxFails < 1 {
+		return nil, fmt.Errorf("MRDNA_LOGIN_MAX_FAILS must be a positive number")
+	}
+	if c.LoginWindow, err = envDur("MRDNA_LOGIN_WINDOW", 15*time.Minute); err != nil {
+		return nil, err
+	}
+	if c.LoginLockout, err = envDur("MRDNA_LOGIN_LOCKOUT", 15*time.Minute); err != nil {
+		return nil, err
+	}
+	if (c.TLSCert == "") != (c.TLSKey == "") {
+		return nil, fmt.Errorf("set both MRDNA_TLS_CERT and MRDNA_TLS_KEY, or neither")
 	}
 	if u := env("DISCORD_ALLOWED_USERS", ""); u != "" {
 		for _, id := range strings.Split(u, ",") {
@@ -95,7 +144,6 @@ func LoadConfig() (*Config, error) {
 	if c.DefaultAuto, ok = parseLevel(env("MRDNA_DEFAULT_AUTO_LEVEL", "patch")); !ok {
 		return nil, fmt.Errorf("MRDNA_DEFAULT_AUTO_LEVEL must be digest, patch, minor or major")
 	}
-	var err error
 	if c.HealthTimeout, err = envDur("MRDNA_HEALTH_TIMEOUT", 3*time.Minute); err != nil {
 		return nil, err
 	}

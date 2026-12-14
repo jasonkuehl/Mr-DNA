@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log"
@@ -46,7 +47,7 @@ func main() {
 	}
 	app := &App{
 		cfg: cfg, docker: NewDocker(cfg.DockerSock), reg: reg, store: store,
-		notes: NewNotesFetcher(cfg.GitHubToken), lastErr: map[string]string{}, selfID: detectSelf(),
+		notes: NewNotesFetcher(cfg.GitHubToken, cfg.ForgeHosts), lastErr: map[string]string{}, selfID: detectSelf(),
 	}
 
 	app.restoreSettingsFile()
@@ -90,11 +91,26 @@ func main() {
 	if err != nil {
 		log.Fatalf("templates: %v", err)
 	}
-	srv := &http.Server{Addr: cfg.Listen, Handler: web.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{
+		Addr:              cfg.Listen,
+		Handler:           web.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
+	}
 	go func() {
 		log.Printf("Mr-DNA %s on host %q: web UI %s, schedule %q, default policy %s (auto ≤ %s), cooldown %s, settings file %s",
 			version, cfg.HostName, cfg.Listen, cfg.Schedule, cfg.DefaultPolicy, cfg.DefaultAuto, fmtCooldown(cfg.Cooldown), cfg.SettingsFile)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		var err error
+		if cfg.TLSCert != "" {
+			err = srv.ListenAndServeTLS(cfg.TLSCert, cfg.TLSKey)
+		} else {
+			err = srv.ListenAndServe()
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("http: %v", err)
 		}
 	}()
@@ -131,8 +147,15 @@ func healthcheck() {
 	if addr[0] == ':' {
 		addr = "127.0.0.1" + addr
 	}
+	scheme := "http"
 	c := http.Client{Timeout: 3 * time.Second}
-	resp, err := c.Get("http://" + addr + "/healthz")
+	if env("MRDNA_TLS_CERT", "") != "" {
+		// Loopback self-check of our own listener: the cert is for the real
+		// hostname, not 127.0.0.1, so don't verify it here.
+		scheme = "https"
+		c.Transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}} //nolint:gosec
+	}
+	resp, err := c.Get(scheme + "://" + addr + "/healthz")
 	if err != nil || resp.StatusCode != 200 {
 		os.Exit(1)
 	}

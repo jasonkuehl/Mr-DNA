@@ -10,7 +10,7 @@ IMAGE="${1:?usage: smoke.sh <image>}"
 NAME="mrdna-smoke-$$"
 CURL=curlimages/curl:8.11.1
 
-cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; }
+cleanup() { docker rm -f "$NAME" "$NAME-auth" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 docker run -d --name "$NAME" \
@@ -39,4 +39,31 @@ code=$(docker run --rm --network "container:$NAME" "$CURL" -s -o /dev/null -w '%
 echo "ok: read-only UI refuses writes"
 
 docker logs "$NAME" 2>&1 | tail -3
+
+# ---- second run: login enabled, short password, lockout after 2 bad tries ----
+A="$NAME-auth"
+docker run -d --name "$A" \
+  -e MRDNA_HOST_NAME=smoke -e MRDNA_CHECK_ON_START=false \
+  -e MRDNA_DOCKER_SOCK=/nonexistent/docker.sock \
+  -e MRDNA_UI_PASSWORD=shortpw -e MRDNA_LOGIN_MAX_FAILS=2 \
+  "$IMAGE" >/dev/null
+code_a() { docker run --rm --network "container:$A" "$CURL" -s -o /dev/null -w '%{http_code}' --max-time 5 "$@"; }
+for i in $(seq 1 30); do
+  if [ "$(code_a http://127.0.0.1:8080/healthz)" = 200 ]; then break; fi
+  if [ "$i" = 30 ]; then echo "FAIL: auth instance never came up"; docker logs "$A"; exit 1; fi
+  sleep 1
+done
+[ "$(code_a http://127.0.0.1:8080/)" = 401 ] || { echo "FAIL: UI served without login"; exit 1; }
+echo "ok: UI needs a login when a password is set"
+html=$(docker run --rm --network "container:$A" "$CURL" -fsS --max-time 5 -u admin:shortpw http://127.0.0.1:8080/)
+grep -q "under 12 characters" <<<"$html" || { echo "FAIL: no warning for a short password"; exit 1; }
+echo "ok: good login works and the dashboard warns about the short password"
+code_a -u admin:wrong http://127.0.0.1:8080/ >/dev/null
+code_a -u admin:wrong http://127.0.0.1:8080/ >/dev/null
+c=$(code_a -u admin:shortpw http://127.0.0.1:8080/)
+[ "$c" = 429 ] || { echo "FAIL: expected lockout (429) after bad logins, got $c"; docker logs "$A"; exit 1; }
+echo "ok: bad logins lock the client out (429), even with the right password"
+docker logs "$A" 2>&1 | grep -q "locked out" || { echo "FAIL: lockout not logged"; docker logs "$A"; exit 1; }
+echo "ok: lockout is logged"
+
 echo "SMOKE PASS"

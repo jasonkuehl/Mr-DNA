@@ -185,8 +185,30 @@ All settings live in [.env.example](.env.example). The main ones:
 | `DISCORD_MENTION` | – | e.g. `<@id>` or `@here`, prepended to failures |
 | `DISCORD_ALLOWED_USERS` | anyone | comma-separated user IDs |
 | `GITHUB_TOKEN` | – | raises the release-notes API limit from 60 to 5000/h; needs no scopes |
-| `MRDNA_UI_PASSWORD` | – | blank = read-only UI |
+| `MRDNA_UI_PASSWORD` | – | blank = read-only UI; 12+ chars or a bcrypt hash |
+| `MRDNA_UI_USERS` | – | extra users `name:pw,name2:$2y$…` (single-quote it in `.env`) |
+| `MRDNA_LOGIN_MAX_FAILS` / `_WINDOW` / `_LOCKOUT` | `10` / `15m` / `15m` | per-IP login lockout |
+| `MRDNA_TRUSTED_PROXIES` | – | reverse-proxy CIDRs whose `X-Forwarded-For` is believed |
+| `MRDNA_TLS_CERT` / `MRDNA_TLS_KEY` | – | serve HTTPS directly (both or neither) |
+| `MRDNA_FORGE_HOSTS` | `github.com` | hosts release notes may be fetched from |
+| `MRDNA_DISCORD_LOGS` | `true` | include (redacted) log lines in failure alerts |
 | `MRDNA_PUBLIC_URL` | – | links from Discord to `/update/<id>` |
+
+## Security
+
+Mr-DNA holds the Docker socket, which is root on the host, so treat its UI like SSH:
+
+* **Set a UI password** (or `MRDNA_UI_USERS` with bcrypt hashes). Without one the UI is read-only.
+  Bad logins lock the client IP out for 15 minutes after 10 tries.
+* **Set `DISCORD_ALLOWED_USERS`.** Without it anyone who can see the channel can approve updates.
+  Button presses are only accepted from the configured channel.
+* **Don't expose it to the internet.** For remote access put it behind a VPN, or a reverse proxy
+  with its own auth and `MRDNA_TRUSTED_PROXIES` set, or use `MRDNA_TLS_CERT`/`MRDNA_TLS_KEY`.
+* Failure alerts redact obvious secrets (passwords, tokens, keys, URL credentials) from log lines;
+  set `MRDNA_DISCORD_LOGS=false` to send no log lines at all.
+* Release notes are only fetched from `MRDNA_FORGE_HOSTS`, responses are size-capped.
+* The dashboard shows a yellow banner for any of these that isn't set up.
+* The image's base layers are pinned by digest and CI rebuilds it weekly for Alpine fixes.
 
 ## Moving from the named volume (first installs before ./data)
 
