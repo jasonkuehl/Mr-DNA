@@ -43,7 +43,8 @@ Gitea Actions (`.gitea/workflows/ci.yml`) on every push and pull request, plus a
 
 The smoke test starts the image without Docker access and checks the health endpoint, the UI,
 read-only mode, the self-check, login, lockout and `hash-password`. Images go to the author's
-Gitea registry and to `ghcr.io/jasonkuehl/mr-dna` (when the `GHCR_TOKEN` secret is set).
+Gitea registry. A daily sync job copies `latest` and the version tags from there to
+`ghcr.io/jasonkuehl/mr-dna`, byte for byte, after its own vulnerability and secret scan.
 
 The base images are pinned by digest. To refresh them:
 
@@ -63,7 +64,7 @@ docker buildx imagetools inspect alpine:3.24 | grep -m1 Digest
 3. CI publishes the images `:X.Y.Z` and `:X.Y` (not `:latest`, which follows `main`) and creates
    the Gitea release with that changelog section as its notes. It fails if the section is missing.
 4. Gitea is the source of truth; a daily sync job copies the tag and the release to GitHub after a
-   secret scan.
+   secret scan, and the images to GHCR after a vulnerability and secret scan.
 
 ## Before a pull request
 
