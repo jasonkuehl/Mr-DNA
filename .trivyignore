@@ -1,0 +1,8 @@
+# Findings accepted on purpose. The security scanner (invader/security) and Trivy read this file.
+
+# DS-0002 (image runs as root), Dockerfile: Mr-DNA drives the Docker API, which is root-equivalent
+# on the host whatever user the container runs as. The user is chosen at deploy time instead:
+# docker-compose.yml sets user: "${PUID}:${PGID}" plus the docker socket's group, and the
+# socket-proxy variant needs no socket access at all. A fixed USER in the image would break
+# rootful and rootless socket setups that use different uids.
+DS-0002
