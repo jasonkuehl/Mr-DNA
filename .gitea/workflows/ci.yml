@@ -69,7 +69,11 @@ jobs:
       - name: Build image
         run: |
           echo "TAG=ci-${GITHUB_SHA::12}" >> "$GITHUB_ENV"
-          docker build --build-arg VERSION="${GITHUB_SHA::12}" -t "$IMAGE:ci-${GITHUB_SHA::12}" .
+          # The weekly scheduled and manual runs exist to pick up Alpine fixes (apk upgrade in the
+          # Dockerfile); a cached layer would skip them, so those runs build from scratch.
+          nocache=""; case "$GITHUB_EVENT_NAME" in schedule|workflow_dispatch) nocache=--no-cache ;; esac
+          echo "NOCACHE=$nocache" >> "$GITHUB_ENV"
+          docker build $nocache --build-arg VERSION="${GITHUB_SHA::12}" -t "$IMAGE:ci-${GITHUB_SHA::12}" .
 
       - name: Smoke test the image
         run: tests/smoke.sh "$IMAGE:$TAG"
@@ -108,7 +112,8 @@ jobs:
           tags=()
           for n in "${names[@]}"; do tags+=(-t "$IMAGE:$n"); done
           echo "Publishing: ${names[*]} (version $version)"
-          docker buildx build --platform linux/amd64,linux/arm64 \
+          # shellcheck disable=SC2086  # NOCACHE is empty or a single flag
+          docker buildx build --platform linux/amd64,linux/arm64 $NOCACHE \
             --build-arg VERSION="$version" \
             --cache-from "type=registry,ref=$IMAGE:buildcache" \
             --cache-to "type=registry,ref=$IMAGE:buildcache,mode=max" \
