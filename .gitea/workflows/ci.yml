@@ -46,13 +46,13 @@ jobs:
         run: docker version --format 'docker server {{.Server.Version}}'
 
       - name: Lint Dockerfile (hadolint)
-        run: docker run --rm -i hadolint/hadolint:v2.12.0 hadolint --failure-threshold error - < Dockerfile
+        run: docker run --rm -i hadolint/hadolint:v2.16.1 hadolint --failure-threshold error - < Dockerfile
 
       - name: Lint shell scripts (shellcheck)
         run: |
           for f in $(git ls-files '*.sh'); do
             echo "shellcheck $f"
-            docker run --rm -i koalaman/shellcheck:v0.10.0 -s bash -e SC1091 - < "$f"
+            docker run --rm -i koalaman/shellcheck:v0.12.0 -s bash -e SC1091 - < "$f"
           done
 
       - name: Validate docker-compose.yml
