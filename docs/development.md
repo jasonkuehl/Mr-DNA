@@ -4,6 +4,7 @@
 go test ./...                    # unit tests (versions, compose rewrite, auth, self-check, ...)
 docker build -t mr-dna:dev .     # go vet and the tests also run inside the build
 tests/smoke.sh mr-dna:dev        # what CI runs against the built image
+tests/fleet-smoke.sh mr-dna:dev  # Mr-DNA Control + an agent, also in CI
 ```
 
 You need Go 1.27 (the exact toolchain is pinned in `go.mod`) and Docker with buildx.
@@ -26,6 +27,9 @@ You need Go 1.27 (the exact toolchain is pinned in `go.mod`) and Docker with bui
 | `selfcheck.go` | the setup check |
 | `redact.go` | secret redaction for alert logs |
 | `store.go` | SQLite (pure Go, no CGO) and the settings file |
+| `fleet.go` | Mr-DNA Control wire format (check-in, report, actions) and the URL rules |
+| `agent.go` | the optional check-in loop on each host, its report and actions |
+| `control.go`, `controlstore.go`, `web/control.html` | `mr-dna control`: the fleet pages, check-ins, tokens and the action queue ([design](design/fleet-control.md)) |
 
 There is no Docker SDK dependency: `docker.go` talks to the Engine API directly. The other modules
 are go-containerregistry, discordgo, robfig/cron, modernc sqlite and golang.org/x/crypto.
@@ -37,12 +41,14 @@ Gitea Actions (`.gitea/workflows/ci.yml`) on every push and pull request, plus a
 1. hadolint (Dockerfile) and shellcheck (scripts)
 2. validate the compose files
 3. `docker build`, which runs `go vet` and the tests
-4. smoke test against the built image
+4. smoke tests against the built image: standalone, then Control with an agent
 5. *main only:* buildx builds linux/amd64 + linux/arm64 and pushes `:latest` and `:<sha>`
 6. *main only:* checks that the arm64 image runs
 
 The smoke test starts the image without Docker access and checks the health endpoint, the UI,
-read-only mode, the self-check, login, lockout and `hash-password`. Images go to the author's
+read-only mode, the self-check, login, lockout and `hash-password`. The fleet smoke test runs
+Control and an agent on a throwaway network: login required, tokens, check-in, a "Check now"
+round trip and token rotation. Images go to the author's
 Gitea registry. A daily sync job copies `latest` and the version tags from there to
 `ghcr.io/jasonkuehl/mr-dna`, byte for byte, after its own vulnerability and secret scan.
 

@@ -51,6 +51,20 @@ Leave the token and channel empty to use the web UI only.
 | `DISCORD_MENTION` | – | put in front of failure alerts: `<@123456789012345678>`, `<@&role-id>`, `@here` |
 | `MRDNA_DISCORD_LOGS` | `true` | include the last 20 log lines (secrets redacted) in failure alerts |
 
+## Mr-DNA Control (optional)
+
+Report this host to a [Mr-DNA Control](fleet.md). Without these, the host runs standalone.
+
+| Setting | Default | |
+|---|---|---|
+| `MRDNA_CONTROL_URL` | – | Control's address, from its **Add host** page; set it together with the token |
+| `MRDNA_CONTROL_TOKEN` 🔑 | – | this host's token, shown once by Control |
+| `MRDNA_CONTROL_INSECURE` | `false` | `true` allows plain http to a public address (http to private IPs and single-label names is always allowed) |
+
+Control itself runs from the same image with `command: ["control"]`: see
+`docker-compose.control.yml` and `control.env.example`. It needs `MRDNA_UI_PASSWORD` or
+`MRDNA_UI_USERS`; its database defaults to `/data/control.db`.
+
 ## Release notes
 
 | Setting | Default | |

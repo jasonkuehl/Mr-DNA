@@ -1,0 +1,253 @@
+{{define "c-head"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mr-DNA Control · {{.Title}}</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body{{with .Refresh}} data-refresh="{{.}}"{{end}}>
+<header class="top">
+  <a href="/" class="brand"><img src="/logo.svg" alt="" width="52" height="52"><span><b>Mr-DNA Control</b><small>image sequencer · {{.HostCount}} host{{if ne .HostCount 1}}s{{end}}</small></span></a>
+  <nav class="tabs">
+    <a href="/" {{if eq .Tab "fleet"}}class="on"{{end}}>Fleet</a>
+    <a href="/hosts/new" {{if eq .Tab "add"}}class="on"{{end}}>Add host</a>
+  </nav>
+</header>
+<main>
+{{end}}
+
+{{define "c-foot"}}
+</main>
+<footer class="foot muted small">Mr-DNA Control {{.Version}} · hosts report in; Control never connects to them and has no Docker socket.</footer>
+<div id="toast" role="status" aria-live="polite"></div>
+</body></html>
+{{end}}
+
+{{/* Buttons for one open update. Needs .Host (host name) and .U (RUpdate). */}}
+{{define "c-buttons"}}{{$u := .U}}{{$p := printf "/api/hosts/%s/updates/%d" .Host $u.ID}}
+{{if or (eq $u.Status "pending") (eq $u.Status "failed") (eq $u.Status "rolled_back")}}
+<span class="btns">
+  <button class="btn sm go" data-post="{{$p}}/approve" title="{{if cooling $u.ReadyAt}}Applies by itself when the cooldown ends{{end}}">{{if ne $u.Status "pending"}}Retry{{else if cooling $u.ReadyAt}}Approve ⏳{{else}}Approve{{end}}</button>
+  {{if cooling $u.ReadyAt}}<button class="btn sm warn" data-post="{{$p}}/now" data-confirm="Update {{$u.Key}} on {{.Host}} now, before the cooldown ends? This is recorded as an override.">⚡ Update now</button>{{end}}
+  <button class="btn sm" data-post="{{$p}}/skip">Skip</button>
+</span>
+{{else if eq $u.Status "approved"}}
+<span class="muted small">by {{$u.ApprovedBy}}, applies {{when $u.ReadyAt}}</span>
+<span class="btns">
+  <button class="btn sm warn" data-post="{{$p}}/now" data-confirm="Update {{$u.Key}} on {{.Host}} now, before the cooldown ends? This is recorded as an override.">⚡ Update now</button>
+  <button class="btn sm" data-post="{{$p}}/skip">Skip</button>
+</span>
+{{else if eq $u.Status "notify"}}
+<span class="btns"><button class="btn sm" data-post="{{$p}}/skip">Skip</button></span>
+{{end}}{{end}}
+
+{{define "c-update"}}{{template "kind" .U.Kind}} {{.U.Label}} <span class="pill p-{{slug .U.Status}}">{{status .U.Status}}</span>
+{{if cooling .U.ReadyAt}}<span class="pill p-cooldown" title="Cooldown ends {{when .U.ReadyAt}}">⏳ {{until .U.ReadyAt}}</span>{{end}}
+{{if and .U.Auto (eq .U.Status "pending")}}<span class="muted small">auto</span>{{end}}
+{{if .U.NotesURL}}<a class="small" href="{{.U.NotesURL}}" rel="noopener noreferrer" target="_blank">notes</a>{{end}}{{end}}
+
+{{define "fleet.html"}}{{template "c-head" .}}
+{{range .Cards}}{{if and (not .Online) (not .LastSeen.IsZero)}}<div class="alert warnbox" role="status">○ <b>{{.Name}}</b> hasn't checked in since {{ago .LastSeen}}. Its Mr-DNA keeps running on its own (schedule, auto updates, Discord); clicks for it wait until it's back. <a href="/host/{{.Name}}">Open {{.Name}}</a></div>{{end}}{{end}}
+<section class="bar">
+  <div class="stats">
+    <div><b>{{.Online}} / {{len .Cards}}</b><span>hosts online</span></div>
+    <div><b>{{.Containers}}</b><span>containers tracked</span></div>
+    <div class="{{if .Open}}hot{{end}}"><b>{{len .Open}}</b><span>open updates</span></div>
+    <div><b>{{.Errors}}</b><span>check errors</span></div>
+  </div>
+  <div class="actions"><a class="btn" href="/hosts/new">+ Add a host</a></div>
+</section>
+
+{{if not .Cards}}
+<section class="card">
+  <h1>No hosts yet</h1>
+  <p>Add a host, then put its token in that host's Mr-DNA <code>.env</code>. Hosts connect out to Control: nothing is opened on them.</p>
+  <p><a class="btn go" href="/hosts/new">Add your first host</a></p>
+</section>
+{{else}}
+<section>
+<h2>Hosts</h2>
+<div class="hostcards">
+{{range .Cards}}
+<a class="hostcard{{if not .Online}} off{{end}}" href="/host/{{.Name}}">
+  <span class="hc-top"><b>{{.Name}}</b>{{if .Online}}<span class="dot on">● online</span>{{else if .LastSeen.IsZero}}<span class="dot">○ waiting for first check-in</span>{{else}}<span class="dot off">○ offline {{ago .LastSeen}}</span>{{end}}</span>
+  {{if .Report}}
+  <span class="hc-nums"><span><b>{{.Containers}}</b> containers</span><span class="{{if .Open}}amber{{end}}"><b>{{.Open}}</b> updates</span><span class="{{if .Errors}}red{{end}}"><b>{{.Errors}}</b> errors</span></span>
+  <span class="muted small">Mr-DNA {{.Version}} · checked {{ago .Report.LastCheck}}{{if .Report.Checking}} · checking now{{end}}{{if .Report.DockerErr}} · <span class="red">Docker unreachable</span>{{end}}</span>
+  {{else}}<span class="muted small">No report yet.</span>{{end}}
+</a>
+{{end}}
+</div>
+</section>
+
+<section>
+<h2>Open updates, all hosts</h2>
+<table class="grid">
+<thead><tr><th>Host</th><th>Service</th><th>Update</th><th></th></tr></thead>
+<tbody>
+{{range .Open}}
+<tr><td><a href="/host/{{.Host}}">{{.Host}}</a></td><td><b>{{.Key}}</b><div class="muted small"><code>{{.Image}}</code></div></td>
+<td>{{template "c-update" (dict "U" .RUpdate)}}</td><td>{{template "c-buttons" (dict "Host" .Host "U" .RUpdate)}}</td></tr>
+{{else}}<tr><td colspan="4" class="muted">Nothing waiting. 🧬</td></tr>{{end}}
+</tbody>
+</table>
+</section>
+{{end}}
+
+<div class="cols">
+<section>
+<h2>Recent updates, all hosts</h2>
+<table class="grid compact">
+<thead><tr><th>When</th><th>Host</th><th>Service</th><th>Update</th><th>Result</th></tr></thead>
+<tbody>
+{{range .Recent}}
+<tr><td class="muted">{{ago .UpdatedAt}}</td><td><a href="/host/{{.Host}}">{{.Host}}</a></td><td>{{.Key}}</td><td>{{template "kind" .Kind}} {{.Label}}</td>
+<td><span class="pill p-{{slug .Status}}">{{status .Status}}</span>{{if .By}} <span class="muted small">by {{.By}}</span>{{end}}</td></tr>
+{{else}}<tr><td colspan="5" class="muted">Nothing yet.</td></tr>{{end}}
+</tbody>
+</table>
+</section>
+<section>
+<h2>Control log</h2>
+<ul class="events">
+{{range .Events}}<li class="ev-{{.Level}}"><span class="muted">{{ago .At}}</span> {{if .Key}}<b>{{.Key}}</b> {{end}}{{.Msg}}</li>
+{{else}}<li class="muted">Quiet so far.</li>{{end}}
+</ul>
+</section>
+</div>
+{{template "c-foot" .}}{{end}}
+
+{{define "host.html"}}{{template "c-head" .}}
+<p><a href="/">← fleet</a></p>
+<section class="bar">
+  <div>
+    <h1 class="hosttitle">{{.H.Name}} {{if .Online}}<span class="dot on">● online</span>{{else if .H.LastSeen.IsZero}}<span class="dot">○ waiting for first check-in</span>{{else}}<span class="dot off">○ offline since {{ago .H.LastSeen}}</span>{{end}}</h1>
+    <div class="muted small">{{if .R}}Mr-DNA {{.H.Version}} · checks on cron <code>{{.R.Schedule}}</code> · default {{.R.DefaultPolicy}}{{if eq .R.DefaultPolicy "auto"}} ≤ {{.R.DefaultAuto}}{{end}} · cooldown {{.R.Cooldown}} · Discord {{if .R.Discord}}on{{else}}off{{end}} · {{end}}last check-in {{ago .H.LastSeen}}{{with .H.LastIP}} from {{.}}{{end}} · added {{when .H.CreatedAt}}{{with .H.CreatedBy}} by {{.}}{{end}}</div>
+  </div>
+  <div class="actions">
+    <button class="btn" data-post="/api/hosts/{{.H.Name}}/check" {{if and .R .R.Checking}}disabled{{end}}>{{if and .R .R.Checking}}Checking…{{else}}Check now{{end}}</button>
+    <button class="btn" data-post="/api/hosts/{{.H.Name}}/token" data-confirm="Make a new token for {{.H.Name}}? The old one stops working right away, so the host goes offline until you put the new one in its .env.">New token</button>
+    <button class="btn warn" data-post="/api/hosts/{{.H.Name}}/delete" data-go="/" data-confirm="Remove {{.H.Name}} from Control? Its token stops working. Mr-DNA on the host keeps running on its own.">Remove host</button>
+  </div>
+</section>
+{{template "c-tokenbox" .}}
+
+{{if not .R}}
+<section class="card">
+  <h1>Waiting for {{.H.Name}}</h1>
+  <p>Put these two lines in that host's Mr-DNA <code>.env</code> (the token was shown when you added it; <b>New token</b> makes another), then <code>docker compose up -d</code>:</p>
+  <pre class="notes">MRDNA_CONTROL_URL={{if .URL}}{{.URL}}{{else}}https://control.example.com{{end}}
+MRDNA_CONTROL_TOKEN=mrdna_…</pre>
+</section>
+{{else}}
+{{if .R.DockerErr}}<div class="alert" role="alert">⚠️ <b>Docker unreachable on {{.H.Name}}.</b> {{.R.DockerErr}}</div>{{end}}
+{{if .R.Setup}}<div class="alert warnbox" role="status"><b>🧬 Setup check on {{.H.Name}}</b><ul>{{range .R.Setup}}<li class="sc-{{.Level}}">{{if eq .Level "error"}}✖{{else}}!{{end}} {{.Msg}}</li>{{end}}</ul></div>{{end}}
+
+<section>
+<h2>Containers <span class="muted small">· report from {{ago .H.ReportAt}}</span></h2>
+<table class="grid">
+<thead><tr><th>Service</th><th>Image</th><th>Status</th><th>Policy</th><th>Open updates</th></tr></thead>
+<tbody>
+{{range .R.Containers}}
+<tr class="st-{{slug .State}}">
+  <td><b>{{.Key}}</b>{{if .Project}}<div class="muted small">compose · {{.WorkingDir}}</div>{{else}}<div class="muted small">container</div>{{end}}</td>
+  <td><code>{{.Image}}</code></td>
+  <td><span class="pill p-{{slug .State}}">{{.State}}</span>{{if .Reason}}<div class="muted small">{{.Reason}}</div>{{end}}</td>
+  <td class="small"><b>{{.Policy}}</b>{{if eq .Policy "auto"}} ≤ {{.AutoLevel}}{{end}} <span class="muted">({{.PolicySrc}})</span> · track <b>{{.Track}}</b>{{if .TagPattern}} · tags <code>{{.TagPattern}}</code>{{end}} · cooldown <b>{{.Cooldown}}</b>
+    {{if .Saved}}<span class="pill p-saved">saved on host</span>{{end}}
+    {{if .Labels}}<details class="settings"><summary>Labels</summary><ul class="labels">{{range $k, $v := .Labels}}<li><code>{{$k}}={{$v}}</code></li>{{end}}</ul></details>{{end}}
+  </td>
+  <td>
+    {{range index $.OpenBy .Key}}
+    <div class="open">{{template "c-update" (dict "U" .)}} {{template "c-buttons" (dict "Host" $.H.Name "U" .)}}</div>
+    {{else}}<span class="muted">—</span>{{end}}
+  </td>
+</tr>
+{{else}}
+<tr><td colspan="5" class="muted">No containers reported yet.</td></tr>
+{{end}}
+</tbody>
+</table>
+<p class="muted small">Policies come from each container's labels (or the host's own UI). Change them there: Control shows them and sends your clicks.</p>
+</section>
+
+<div class="cols">
+<section>
+<h2>History on {{.H.Name}}</h2>
+<table class="grid compact">
+<thead><tr><th>When</th><th>Service</th><th>Update</th><th>Result</th></tr></thead>
+<tbody>
+{{range .R.Recent}}
+<tr><td class="muted">{{ago .UpdatedAt}}</td><td>{{.Key}}</td><td>{{template "kind" .Kind}} {{.Label}}</td>
+<td><span class="pill p-{{slug .Status}}">{{status .Status}}</span>{{if .By}} <span class="muted small">by {{.By}}</span>{{end}}{{if .Detail}}<div class="detail small">{{.Detail}}</div>{{end}}</td></tr>
+{{else}}<tr><td colspan="4" class="muted">Nothing yet.</td></tr>{{end}}
+</tbody>
+</table>
+</section>
+<section>
+<h2>Host log</h2>
+<ul class="events">
+{{range .R.Events}}<li class="ev-{{.Level}}"><span class="muted">{{ago .At}}</span> {{if .Key}}<b>{{.Key}}</b> {{end}}{{.Msg}}</li>
+{{else}}<li class="muted">Quiet so far.</li>{{end}}
+</ul>
+</section>
+</div>
+{{end}}
+
+<div class="cols">
+<section>
+<h2>Your clicks for {{.H.Name}}</h2>
+<table class="grid compact">
+<thead><tr><th>When</th><th>Action</th><th>By</th><th>Result</th></tr></thead>
+<tbody>
+{{range .Actions}}
+<tr><td class="muted">{{ago .CreatedAt}}</td><td>{{.Kind}}{{with .Label}} <span class="muted small">{{.}}</span>{{end}}</td><td>{{.By}}</td>
+<td><span class="pill p-act-{{.Status}}">{{.Status}}</span>{{with .Result}} <span class="small">{{.}}</span>{{end}}</td></tr>
+{{else}}<tr><td colspan="4" class="muted">None yet.</td></tr>{{end}}
+</tbody>
+</table>
+</section>
+<section>
+<h2>Control log for {{.H.Name}}</h2>
+<ul class="events">
+{{range .ControlEvents}}<li class="ev-{{.Level}}"><span class="muted">{{ago .At}}</span> {{.Msg}}</li>
+{{else}}<li class="muted">Quiet so far.</li>{{end}}
+</ul>
+</section>
+</div>
+{{template "c-foot" .}}{{end}}
+
+{{define "c-tokenbox"}}
+<section id="tokenbox" class="card tokenbox" data-url="{{.URL}}" hidden>
+  <h1 id="tok-title">Token</h1>
+  <p><b>Shown only this once.</b> Put these lines in the host's Mr-DNA <code>.env</code>, next to its <code>docker-compose.yml</code>, then run <code>docker compose up -d</code>. Nothing else changes on that host: same image, same labels.</p>
+  <pre class="notes" id="tok-env"></pre>
+  <div class="btns"><button type="button" class="btn go" data-copy="tok-env">Copy</button><a class="btn" id="tok-done" href="/">Done</a></div>
+  <p class="muted small">The host keeps working on its own if Control is down. Without these lines, Mr-DNA runs standalone exactly as before.</p>
+</section>
+{{end}}
+
+{{define "addhost.html"}}{{template "c-head" .}}
+<section class="card">
+  <h1>Add a host</h1>
+  <p>Each host runs its normal Mr-DNA. Give it a name here, then put the lines Control shows you in that host's <code>.env</code>. The host connects out to Control: no port is opened on it, and Control never gets a Docker socket.</p>
+  <form class="addhost-form">
+    <label>Host name <input name="name" required maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" placeholder="docker-prod3" spellcheck="false" autocomplete="off"></label>
+    <button type="submit" class="btn go">Add host and make its token</button>
+  </form>
+</section>
+{{template "c-tokenbox" .}}
+<section>
+<h2>Hosts so far</h2>
+<table class="grid compact">
+<thead><tr><th>Host</th><th>State</th><th>Added</th></tr></thead>
+<tbody>
+{{range .Cards}}<tr><td><a href="/host/{{.Name}}">{{.Name}}</a></td><td>{{if .Online}}<span class="dot on">● online</span>{{else if .LastSeen.IsZero}}<span class="dot">○ waiting for first check-in</span>{{else}}<span class="dot off">○ offline {{ago .LastSeen}}</span>{{end}}</td><td class="muted">{{when .CreatedAt}}</td></tr>
+{{else}}<tr><td colspan="3" class="muted">None yet.</td></tr>{{end}}
+</tbody>
+</table>
+</section>
+{{template "c-foot" .}}{{end}}

@@ -46,6 +46,12 @@ type Config struct {
 	PublicURL      string // link to this host's UI in Discord messages
 
 	DiscordLogs bool // include (redacted) container log lines in failure alerts
+
+	// Fleet (optional): report to a Mr-DNA Control and take its clicks.
+	// Empty ControlURL = standalone, exactly as before.
+	ControlURL      string
+	ControlToken    string
+	ControlInsecure bool // allow plain http to a public address
 }
 
 func env(k, def string) string {
@@ -99,23 +105,26 @@ func LoadConfig() (*Config, error) {
 		return v
 	}
 	c := &Config{
-		HostName:       env("MRDNA_HOST_NAME", host),
-		DockerHost:     dockerHost(),
-		DBPath:         env("MRDNA_DB", "/data/mrdna.db"),
-		Listen:         env("MRDNA_LISTEN", ":8080"),
-		Schedule:       env("MRDNA_SCHEDULE", "0 4 * * *"),
-		CheckOnStart:   envBool("MRDNA_CHECK_ON_START", true),
-		LabelEnable:    envBool("MRDNA_LABEL_ENABLE", false),
-		Cleanup:        envBool("MRDNA_CLEANUP", false),
-		Platform:       env("MRDNA_PLATFORM", "linux/"+runtime.GOARCH),
-		DiscordToken:   sec("DISCORD_BOT_TOKEN"),
-		DiscordChannel: env("DISCORD_CHANNEL_ID", ""),
-		DiscordMention: env("DISCORD_MENTION", ""),
-		GitHubToken:    sec("GITHUB_TOKEN"),
-		TLSCert:        env("MRDNA_TLS_CERT", ""),
-		TLSKey:         env("MRDNA_TLS_KEY", ""),
-		PublicURL:      strings.TrimRight(env("MRDNA_PUBLIC_URL", ""), "/"),
-		DiscordLogs:    envBool("MRDNA_DISCORD_LOGS", true),
+		HostName:        env("MRDNA_HOST_NAME", host),
+		DockerHost:      dockerHost(),
+		DBPath:          env("MRDNA_DB", "/data/mrdna.db"),
+		Listen:          env("MRDNA_LISTEN", ":8080"),
+		Schedule:        env("MRDNA_SCHEDULE", "0 4 * * *"),
+		CheckOnStart:    envBool("MRDNA_CHECK_ON_START", true),
+		LabelEnable:     envBool("MRDNA_LABEL_ENABLE", false),
+		Cleanup:         envBool("MRDNA_CLEANUP", false),
+		Platform:        env("MRDNA_PLATFORM", "linux/"+runtime.GOARCH),
+		DiscordToken:    sec("DISCORD_BOT_TOKEN"),
+		DiscordChannel:  env("DISCORD_CHANNEL_ID", ""),
+		DiscordMention:  env("DISCORD_MENTION", ""),
+		GitHubToken:     sec("GITHUB_TOKEN"),
+		TLSCert:         env("MRDNA_TLS_CERT", ""),
+		TLSKey:          env("MRDNA_TLS_KEY", ""),
+		PublicURL:       strings.TrimRight(env("MRDNA_PUBLIC_URL", ""), "/"),
+		DiscordLogs:     envBool("MRDNA_DISCORD_LOGS", true),
+		ControlURL:      strings.TrimRight(env("MRDNA_CONTROL_URL", ""), "/"),
+		ControlToken:    sec("MRDNA_CONTROL_TOKEN"),
+		ControlInsecure: envBool("MRDNA_CONTROL_INSECURE", false),
 	}
 	if serr != nil {
 		return nil, serr
@@ -189,6 +198,14 @@ func LoadConfig() (*Config, error) {
 	}
 	if (c.DiscordToken == "") != (c.DiscordChannel == "") {
 		return nil, fmt.Errorf("set both DISCORD_BOT_TOKEN and DISCORD_CHANNEL_ID, or neither")
+	}
+	if (c.ControlURL == "") != (c.ControlToken == "") {
+		return nil, fmt.Errorf("set both MRDNA_CONTROL_URL and MRDNA_CONTROL_TOKEN (or _FILE), or neither")
+	}
+	if c.ControlURL != "" {
+		if err := checkControlURL(c.ControlURL, c.ControlInsecure); err != nil {
+			return nil, err
+		}
 	}
 	return c, nil
 }

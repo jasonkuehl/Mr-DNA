@@ -243,9 +243,62 @@ def policy_matrix():
     s.save("policies.svg")
 
 
+def fleet():
+    s = Svg(1000, 600, "Mr-DNA Control: hosts report in, Control shows them and passes on your clicks")
+    s.header(130, 44, "YOU")
+    s.header(470, 44, "MR-DNA CONTROL")
+    s.header(845, 44, "EACH DOCKER HOST")
+
+    s.box(20, 110, 220, 110, "In a browser", ["see every host", "click Update now,", "Approve, Skip, Check"], color=BLUE)
+
+    s.rect(320, 70, 300, 300, PANEL, AMBER, sw=2.2)
+    s.text(470, 106, "Mr-DNA Control", 20, AMBER, 700)
+    for i, ln in enumerate(["every host's containers, labels,", "policies, open updates,",
+                            "cooldowns and history"]):
+        s.text(470, 142 + i * 22, ln, 14, TEXT, 400, maxw=270)
+    for i, ln in enumerate(["keeps your clicks as", "pending actions per host"]):
+        s.text(470, 226 + i * 22, ln, 14, TEXT, 400, maxw=270)
+    for i, ln in enumerate(["no Docker socket; your actions", "go back as replies to check-ins"]):
+        s.text(470, 300 + i * 22, ln, 14, MUTED, 400, maxw=270)
+
+    hosts = [("Host A · agent", ["reads its labels, checks,", "updates, rolls back"]),
+             ("Host B · agent", ["same as today's Mr-DNA,", "plus reporting in"]),
+             ("Host C · agent", ["Control down? keeps its", "schedule and auto updates"])]
+    for i, (name, lines) in enumerate(hosts):
+        y = 70 + i * 105
+        s.box(720, y, 260, 90, name, lines, color=GREEN)
+        cy = y + 45
+        if i == 0:
+            s.arrow(718, cy - 12, 622, cy - 12, GREEN, "report", label_color=GREEN)
+            s.arrow(622, cy + 12, 718, cy + 12, AMBER, "reply", dash="6 4", label_dy=22, label_color=AMBER)
+        else:
+            s.arrow(718, cy - 12, 622, cy - 12, GREEN)
+            s.arrow(622, cy + 12, 718, cy + 12, AMBER, dash="6 4")
+
+    s.arrow(242, 150, 318, 150, BLUE, "clicks", label_color=BLUE)
+    s.arrow(318, 186, 242, 186, MUTED, "view", label_dy=22)
+
+    # one update, step by step
+    s.header(20, 416, "ONE CLICK, STEP BY STEP", anchor="start")
+    steps = [("1 · Host checks in", ["sends status; waits up", "to 60s for an answer"]),
+             ("2 · You click", ["Control answers the", "waiting check-in at once"]),
+             ("3 · Host runs it", ["pinned image, health", "check, rollback if bad"]),
+             ("4 · Next check-in", ["the result shows", "up in Control"])]
+    for i, (title, lines) in enumerate(steps):
+        x = 20 + i * 245
+        s.box(x, 430, 225, 96, title, lines, color=LINE, title_size=14)
+        if i < 3:
+            s.arrow(x + 227, 478, x + 243, 478, MUTED, sw=2)
+
+    s.text(500, 568, "Labels decide everything on each host; Control only shows them. Hosts dial out, so they open no ports.",
+           13, MUTED, maxw=960)
+    s.save("fleet.svg")
+
+
 if __name__ == "__main__":
     overview()
     lifecycle()
     cooldown()
     security()
     policy_matrix()
+    fleet()

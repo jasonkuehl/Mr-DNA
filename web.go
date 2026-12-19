@@ -34,8 +34,9 @@ type Web struct {
 	tmpl  *template.Template
 }
 
-func NewWeb(app *App) (*Web, error) {
-	funcs := template.FuncMap{
+// templateFuncs are shared by the host dashboard and Control.
+func templateFuncs() template.FuncMap {
+	return template.FuncMap{
 		"ago": func(t time.Time) string {
 			if t.IsZero() {
 				return "never"
@@ -69,7 +70,21 @@ func NewWeb(app *App) (*Web, error) {
 		"cooldown": fmtCooldown,
 		"short":    shortDigest,
 		"slug":     func(s string) string { return strings.NewReplacer(" ", "-", "_", "-").Replace(s) },
+		// dict passes several values to a sub-template: dict "Host" .X "U" .Y
+		"dict": func(kv ...any) map[string]any {
+			m := map[string]any{}
+			for i := 0; i+1 < len(kv); i += 2 {
+				if k, ok := kv[i].(string); ok {
+					m[k] = kv[i+1]
+				}
+			}
+			return m
+		},
 	}
+}
+
+func NewWeb(app *App) (*Web, error) {
+	funcs := templateFuncs()
 	t, err := template.New("").Funcs(funcs).ParseFS(webFS, "web/*.html")
 	if err != nil {
 		return nil, err
@@ -108,13 +123,18 @@ func secureHeaders(h http.Handler) http.Handler {
 // auth; repeated failures lock the client IP out. Without users the UI is
 // read-only (writes are refused in write()).
 func (w *Web) auth(h http.Handler) http.Handler {
+	return requireLogin(w.authn, h, func(r *http.Request) bool { return r.URL.Path == "/healthz" })
+}
+
+// requireLogin wraps h in basic auth with lockout; open(r) = no login needed.
+func requireLogin(authn *Auth, h http.Handler, open func(*http.Request) bool) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if !w.authn.Enabled() || r.URL.Path == "/healthz" {
+		if !authn.Enabled() || open(r) {
 			h.ServeHTTP(rw, r)
 			return
 		}
-		ip := w.authn.ClientIP(r)
-		if locked, left := w.authn.Locked(ip); locked {
+		ip := authn.ClientIP(r)
+		if locked, left := authn.Locked(ip); locked {
 			rw.Header().Set("Retry-After", strconv.Itoa(int(left.Seconds())+1))
 			http.Error(rw, "too many failed logins: try again in "+left.Round(time.Minute).String(), http.StatusTooManyRequests)
 			return
@@ -122,17 +142,17 @@ func (w *Web) auth(h http.Handler) http.Handler {
 		u, p, ok := r.BasicAuth()
 		name, good := "", false
 		if ok {
-			name, good = w.authn.Check(u, p)
+			name, good = authn.Check(u, p)
 		}
 		if !good {
 			if ok { // a browser's first credential-less request isn't a failure
-				w.authn.Fail(ip, u)
+				authn.Fail(ip, u)
 			}
 			rw.Header().Set("WWW-Authenticate", `Basic realm="Mr-DNA", charset="UTF-8"`)
 			http.Error(rw, "authentication required", http.StatusUnauthorized)
 			return
 		}
-		w.authn.Success(ip)
+		authn.Success(ip)
 		h.ServeHTTP(rw, r.WithContext(context.WithValue(r.Context(), userKey, name)))
 	})
 }
@@ -140,9 +160,11 @@ func (w *Web) auth(h http.Handler) http.Handler {
 // write guards state-changing endpoints: password must be configured, and the
 // custom header blocks cross-site form posts (CSRF) since browsers can't add it
 // without a CORS preflight we never allow.
-func (w *Web) write(h http.HandlerFunc) http.HandlerFunc {
+func (w *Web) write(h http.HandlerFunc) http.HandlerFunc { return writeGuard(w.authn, h) }
+
+func writeGuard(authn *Auth, h http.HandlerFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
-		if !w.authn.Enabled() {
+		if !authn.Enabled() {
 			jsonErr(rw, http.StatusForbidden, "web UI is read-only: set MRDNA_UI_USERS or MRDNA_UI_PASSWORD to enable actions (Discord buttons still work)")
 			return
 		}
@@ -190,8 +212,17 @@ func (w *Web) index(rw http.ResponseWriter, r *http.Request) {
 		"Host": w.app.cfg.HostName, "Rows": rows, "LastCheck": last, "Checking": checking,
 		"Recent": recent, "Events": events, "Counts": counts, "Pending": len(open), "DockerErr": w.app.DockerError(), "Setup": w.app.Setup(),
 		"ReadOnly": !w.authn.Enabled(), "Discord": w.app.discord != nil, "Schedule": w.app.cfg.Schedule,
-		"DefaultCooldown": w.app.cfg.Cooldown,
+		"DefaultCooldown": w.app.cfg.Cooldown, "Agent": w.agentInfo(),
 	})
+}
+
+// agentInfo: Control status for this host's own dashboard (nil = standalone).
+func (w *Web) agentInfo() map[string]any {
+	if w.app.agent == nil {
+		return nil
+	}
+	last, errMsg := w.app.agent.Status()
+	return map[string]any{"URL": w.app.cfg.ControlURL, "Last": last, "Err": errMsg}
 }
 
 func (w *Web) update(rw http.ResponseWriter, r *http.Request) {

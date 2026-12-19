@@ -2,3 +2,5 @@
 data/
 /mr-dna
 docker-compose.override.yml
+control.env
+control-data/

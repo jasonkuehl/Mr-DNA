@@ -3,6 +3,22 @@
 All notable changes to Mr-DNA. Versions follow [semantic versioning](https://semver.org/);
 before 1.0, a minor version may change settings or behaviour.
 
+## [Unreleased]
+
+### Mr-DNA Control (optional)
+- **One page for many hosts.** Run the same image with `command: ["control"]`
+  (`docker-compose.control.yml`), add a host, and put the lines it shows into that host's `.env`.
+  Fleet page (every host, every open update), a page per host (containers, policies, labels,
+  history, logs) and Add host.
+- **Hosts report in; Control never connects to them** and has no Docker socket. Check-ins are
+  HTTPS with long-poll, so **Check now · Approve · Update now · Skip** reach a host in about a
+  second, and the button shows the host's answer.
+- **Standalone is unchanged.** Without `MRDNA_CONTROL_URL` a host runs exactly as in 0.1.0, and
+  with it the host keeps its labels, schedule, cooldowns, Discord and its own UI.
+- Per-host tokens, stored hashed, shown once, rotate or revoke from the host page. Reports carry
+  only `mrdna.*` and compose labels, with details redacted. Control requires a login.
+- See [docs/fleet.md](docs/fleet.md).
+
 ## [0.1.0] - 2026-12-14
 
 First public release. 🧬
