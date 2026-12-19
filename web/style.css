@@ -86,3 +86,31 @@ h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: .08em; color: v
 .warnbox ul { margin: 6px 0 0; padding-left: 20px; }
 .warnbox li.sc-error { color: #ffb4a8; font-weight: 600; }
 .warnbox small { opacity: .75; font-weight: normal; }
+
+/* ---- Mr-DNA Control ---- */
+.tabs { display: flex; gap: 4px; }
+.tabs a { color: #c9d6c5; text-decoration: none; padding: 8px 14px; border-radius: 8px; }
+.tabs a:hover, .tabs a.on { background: #213a27; color: var(--text); }
+.tabs a.on { box-shadow: inset 0 -2px var(--amber); }
+a.btn { text-decoration: none; display: inline-block; color: var(--text); }
+.hostcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.hostcard { display: flex; flex-direction: column; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; color: var(--text); text-decoration: none; }
+.hostcard:hover { border-color: var(--amber); }
+.hostcard.off { border-style: dashed; }
+.hc-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.hc-top b { font-size: 1.1rem; }
+.hc-nums { display: flex; gap: 14px; font-size: .9rem; }
+.dot { font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.dot.on { color: #8fd694; } .dot.off { color: var(--orange); }
+.amber { color: var(--amber); } .red { color: #ff8a84; }
+.hosttitle { display: flex; gap: 12px; align-items: baseline; margin: 0; }
+.labels { list-style: none; margin: 6px 0 0; padding: 0; }
+.addhost-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.addhost-form label { display: grid; gap: 4px; color: var(--muted); font-size: .85rem; }
+.addhost-form input { background: #0f1a12; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; min-width: 260px; }
+.tokenbox { border-color: var(--amber); }
+.p-act-queued, .p-act-sent { color: var(--amber); border-color: #8a5f12; }
+.p-act-done { color: #8fd694; border-color: #2f6b3a; }
+.p-act-failed { color: #ff8a84; border-color: #7a2a26; }
+.p-act-expired { color: var(--muted); }
+.foot { max-width: 1400px; margin: 0 auto; padding: 0 20px 24px; }

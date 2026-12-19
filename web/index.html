@@ -36,6 +36,7 @@
     <div><b>{{cooldown .DefaultCooldown}}</b><span>default cooldown</span></div>
   </div>
   <div class="actions">
+    {{with .Agent}}{{if .Err}}<span class="pill p-error" title="{{.Err}}">Control: can't reach {{.URL}}</span>{{else if .Last.IsZero}}<span class="muted small">Control: connecting…</span>{{else}}<span class="pill p-applied" title="Reporting to {{.URL}}">Control: reported {{ago .Last}}</span>{{end}}{{end}}
     {{if not .Discord}}<span class="muted">Discord off</span>{{end}}
     <button class="btn" data-post="/api/check" {{if or .ReadOnly .Checking}}disabled{{end}}>{{if .Checking}}Checking…{{else}}Check now{{end}}</button>
   </div>

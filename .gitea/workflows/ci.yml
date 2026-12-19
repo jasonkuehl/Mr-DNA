@@ -62,7 +62,9 @@ jobs:
           cp docker-compose.override.example.yml docker-compose.override.yml
           docker compose config --quiet
           docker compose -f docker-compose.yml -f docker-compose.socket-proxy.yml config --quiet
-          rm -f .env docker-compose.override.yml
+          cp control.env.example control.env
+          docker compose -f docker-compose.control.yml config --quiet
+          rm -f .env docker-compose.override.yml control.env
 
       # go vet + go test run inside the Dockerfile's build stage (no Go toolchain needed here).
 
@@ -77,6 +79,9 @@ jobs:
 
       - name: Smoke test the image
         run: tests/smoke.sh "$IMAGE:$TAG"
+
+      - name: Smoke test Mr-DNA Control with an agent
+        run: tests/fleet-smoke.sh "$IMAGE:$TAG"
 
       # Multi-arch publish (amd64 + arm64) on main. Go cross-compiles natively;
       # QEMU only runs the runtime stage's apk step for arm64.

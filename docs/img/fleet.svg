@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600" role="img" aria-label="Mr-DNA Control: hosts report in, Control shows them and passes on your clicks">
+  <title>Mr-DNA Control: hosts report in, Control shows them and passes on your clicks</title>
+  <defs><marker id="ma9b9a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a9b9a5"/></marker></defs>
+  <defs><marker id="m4f8ff7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4f8ff7"/></marker></defs>
+  <defs><marker id="mf2a81d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f2a81d"/></marker></defs>
+  <defs><marker id="m3fa34d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3fa34d"/></marker></defs>
+  <rect x="0" y="0" width="1000" height="600" rx="16" fill="#0f1a12" stroke="#0f1a12" stroke-width="1.5"/>
+  <text x="130" y="44" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6f8a74" text-anchor="middle" letter-spacing="1.5">YOU</text>
+  <text x="470" y="44" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6f8a74" text-anchor="middle" letter-spacing="1.5">MR-DNA CONTROL</text>
+  <text x="845" y="44" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6f8a74" text-anchor="middle" letter-spacing="1.5">EACH DOCKER HOST</text>
+  <rect x="20" y="110" width="220" height="110" rx="12" fill="#16251a" stroke="#4f8ff7" stroke-width="1.8"/>
+  <text x="130.0" y="140.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="middle">In a browser</text>
+  <text x="130.0" y="165.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">see every host</text>
+  <text x="130.0" y="184.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">click Update now,</text>
+  <text x="130.0" y="203.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">Approve, Skip, Check</text>
+  <rect x="320" y="70" width="300" height="300" rx="12" fill="#16251a" stroke="#f2a81d" stroke-width="2.2"/>
+  <text x="470" y="106" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#f2a81d" text-anchor="middle">Mr-DNA Control</text>
+  <text x="470" y="142" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="middle">every host's containers, labels,</text>
+  <text x="470" y="164" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="middle">policies, open updates,</text>
+  <text x="470" y="186" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="middle">cooldowns and history</text>
+  <text x="470" y="226" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="middle">keeps your clicks as</text>
+  <text x="470" y="248" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#e8efe4" text-anchor="middle">pending actions per host</text>
+  <text x="470" y="300" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#a9b9a5" text-anchor="middle">no Docker socket; your actions</text>
+  <text x="470" y="322" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#a9b9a5" text-anchor="middle">go back as replies to check-ins</text>
+  <rect x="720" y="70" width="260" height="90" rx="12" fill="#16251a" stroke="#3fa34d" stroke-width="1.8"/>
+  <text x="850.0" y="99.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="middle">Host A · agent</text>
+  <text x="850.0" y="124.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">reads its labels, checks,</text>
+  <text x="850.0" y="143.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">updates, rolls back</text>
+  <line x1="718" y1="103" x2="622" y2="103" stroke="#3fa34d" stroke-width="2" marker-end="url(#m3fa34d)"/>
+  <text x="670.0" y="94.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#3fa34d" text-anchor="middle">report</text>
+  <line x1="622" y1="127" x2="718" y2="127" stroke="#f2a81d" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#mf2a81d)"/>
+  <text x="670.0" y="149.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#f2a81d" text-anchor="middle">reply</text>
+  <rect x="720" y="175" width="260" height="90" rx="12" fill="#16251a" stroke="#3fa34d" stroke-width="1.8"/>
+  <text x="850.0" y="204.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="middle">Host B · agent</text>
+  <text x="850.0" y="229.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">same as today's Mr-DNA,</text>
+  <text x="850.0" y="248.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">plus reporting in</text>
+  <line x1="718" y1="208" x2="622" y2="208" stroke="#3fa34d" stroke-width="2" marker-end="url(#m3fa34d)"/>
+  <line x1="622" y1="232" x2="718" y2="232" stroke="#f2a81d" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#mf2a81d)"/>
+  <rect x="720" y="280" width="260" height="90" rx="12" fill="#16251a" stroke="#3fa34d" stroke-width="1.8"/>
+  <text x="850.0" y="309.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#e8efe4" text-anchor="middle">Host C · agent</text>
+  <text x="850.0" y="334.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">Control down? keeps its</text>
+  <text x="850.0" y="353.5" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">schedule and auto updates</text>
+  <line x1="718" y1="313" x2="622" y2="313" stroke="#3fa34d" stroke-width="2" marker-end="url(#m3fa34d)"/>
+  <line x1="622" y1="337" x2="718" y2="337" stroke="#f2a81d" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#mf2a81d)"/>
+  <line x1="242" y1="150" x2="318" y2="150" stroke="#4f8ff7" stroke-width="2" marker-end="url(#m4f8ff7)"/>
+  <text x="280.0" y="141.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#4f8ff7" text-anchor="middle">clicks</text>
+  <line x1="318" y1="186" x2="242" y2="186" stroke="#a9b9a5" stroke-width="2" marker-end="url(#ma9b9a5)"/>
+  <text x="280.0" y="208.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#a9b9a5" text-anchor="middle">view</text>
+  <text x="20" y="416" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6f8a74" text-anchor="start" letter-spacing="1.5">ONE CLICK, STEP BY STEP</text>
+  <rect x="20" y="430" width="225" height="96" rx="12" fill="#16251a" stroke="#2c4a33" stroke-width="1.8"/>
+  <text x="132.5" y="462.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#e8efe4" text-anchor="middle">1 · Host checks in</text>
+  <text x="132.5" y="487.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">sends status; waits up</text>
+  <text x="132.5" y="506.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">to 60s for an answer</text>
+  <line x1="247" y1="478" x2="263" y2="478" stroke="#a9b9a5" stroke-width="2" marker-end="url(#ma9b9a5)"/>
+  <rect x="265" y="430" width="225" height="96" rx="12" fill="#16251a" stroke="#2c4a33" stroke-width="1.8"/>
+  <text x="377.5" y="462.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#e8efe4" text-anchor="middle">2 · You click</text>
+  <text x="377.5" y="487.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">Control answers the</text>
+  <text x="377.5" y="506.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">waiting check-in at once</text>
+  <line x1="492" y1="478" x2="508" y2="478" stroke="#a9b9a5" stroke-width="2" marker-end="url(#ma9b9a5)"/>
+  <rect x="510" y="430" width="225" height="96" rx="12" fill="#16251a" stroke="#2c4a33" stroke-width="1.8"/>
+  <text x="622.5" y="462.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#e8efe4" text-anchor="middle">3 · Host runs it</text>
+  <text x="622.5" y="487.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">pinned image, health</text>
+  <text x="622.5" y="506.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">check, rollback if bad</text>
+  <line x1="737" y1="478" x2="753" y2="478" stroke="#a9b9a5" stroke-width="2" marker-end="url(#ma9b9a5)"/>
+  <rect x="755" y="430" width="225" height="96" rx="12" fill="#16251a" stroke="#2c4a33" stroke-width="1.8"/>
+  <text x="867.5" y="462.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#e8efe4" text-anchor="middle">4 · Next check-in</text>
+  <text x="867.5" y="487.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">the result shows</text>
+  <text x="867.5" y="506.0" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">up in Control</text>
+  <text x="500" y="568" font-family="Segoe UI, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#a9b9a5" text-anchor="middle">Labels decide everything on each host; Control only shows them. Hosts dial out, so they open no ports.</text>
+</svg>

@@ -63,6 +63,7 @@ type App struct {
 	store   *Store
 	notes   *NotesFetcher
 	discord *Discord
+	agent   *Agent // nil = standalone
 
 	opMu sync.Mutex // one check or apply at a time per host
 

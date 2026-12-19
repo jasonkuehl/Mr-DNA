@@ -37,6 +37,13 @@ func main() {
 		selfcheckCmd()
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "control" {
+		controlCmd() // Mr-DNA Control: the fleet page (no Docker socket)
+		return
+	}
+	if len(os.Args) > 1 {
+		log.Fatalf("unknown command %q: use control, selfcheck, hash-password or healthcheck (or nothing, to run Mr-DNA on this host)", os.Args[1])
+	}
 
 	cfg, err := LoadConfig()
 	if err != nil {
@@ -85,6 +92,13 @@ func main() {
 		}
 	} else {
 		log.Printf("discord not configured (DISCORD_BOT_TOKEN unset): web UI only")
+	}
+
+	// Fleet (optional): also report to Mr-DNA Control. Without
+	// MRDNA_CONTROL_URL this host runs standalone, exactly as before.
+	if cfg.ControlURL != "" {
+		app.agent = NewAgent(cfg, app)
+		go app.agent.Run(ctx)
 	}
 
 	sched := cron.New()

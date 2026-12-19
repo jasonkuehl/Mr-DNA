@@ -76,7 +76,7 @@ code_a -u admin:wrong http://127.0.0.1:8080/ >/dev/null
 c=$(code_a -u admin:shortpw http://127.0.0.1:8080/)
 [ "$c" = 429 ] || { echo "FAIL: expected lockout (429) after bad logins, got $c"; docker logs "$A"; exit 1; }
 echo "ok: bad logins lock the client out (429), even with the right password"
-docker logs "$A" 2>&1 | grep -q "locked out" || { echo "FAIL: lockout not logged"; docker logs "$A"; exit 1; }
+grep -q "locked out" <<<"$(docker logs "$A" 2>&1)" || { echo "FAIL: lockout not logged"; docker logs "$A"; exit 1; }
 echo "ok: lockout is logged"
 
 h=$(printf 'a-long-test-password\n' | docker run --rm -i "$IMAGE" hash-password 2>/dev/null)

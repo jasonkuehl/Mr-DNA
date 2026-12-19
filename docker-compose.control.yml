@@ -1,0 +1,41 @@
+# Mr-DNA Control: one page for all your hosts. OPTIONAL: Mr-DNA works fine
+# without it, one per host (docker-compose.yml).
+#
+# Run it once, on any machine your hosts can reach:
+#   docker compose -f docker-compose.control.yml --env-file control.env up -d
+# Then open it, add a host, and put the two lines it shows you in that host's
+# Mr-DNA .env. Hosts connect out to Control; Control never connects to them.
+#
+# Control has NO Docker socket and no stacks folder: it only shows what hosts
+# report and passes your clicks (check, approve, update now, skip) back to
+# them. Put it behind HTTPS (a reverse proxy, or MRDNA_TLS_CERT/KEY) when
+# hosts reach it across networks: each check-in carries the host's token.
+services:
+  mr-dna-control:
+    image: ${MRDNA_IMAGE:-ghcr.io/jasonkuehl/mr-dna:latest}
+    build: .
+    container_name: mr-dna-control
+    command: ["control"]
+    restart: unless-stopped
+    # control.env needs at least MRDNA_UI_PASSWORD (Control refuses to start
+    # without a login). Optional: MRDNA_UI_USERS, MRDNA_PUBLIC_URL (shown in
+    # the lines you paste into hosts), MRDNA_TRUSTED_PROXIES, MRDNA_TLS_CERT/KEY.
+    env_file: control.env
+    # No Docker access at all, so no capabilities either. PUID/PGID = the
+    # owner of ./control-data if you created that folder yourself.
+    user: "${PUID:-0}:${PGID:-0}"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    ports:
+      - "${MRDNA_BIND:-0.0.0.0}:${MRDNA_CONTROL_PORT:-8121}:8080"
+    volumes:
+      # Hosts, token hashes, their latest reports and your clicks. Back it up.
+      - ./control-data:/data
