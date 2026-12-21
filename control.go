@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -78,13 +79,11 @@ func NewControl(cfg *Config, store *CStore) (*Control, error) {
 }
 
 func controlCmd() {
-	if os.Getenv("MRDNA_DB") == "" {
-		_ = os.Setenv("MRDNA_DB", "/data/control.db")
-	}
 	cfg, err := LoadConfig()
 	if err != nil {
 		log.Fatalf("config: %v", err)
 	}
+	cfg.DBPath = controlDBPath(cfg.DBPath)
 	if len(cfg.UIUsers) == 0 {
 		log.Fatalf("Mr-DNA Control needs a login: set MRDNA_UI_PASSWORD (or MRDNA_UI_USERS). It hands out host tokens and sends update clicks, so it never runs open")
 	}
@@ -96,7 +95,7 @@ func controlCmd() {
 	}
 	store, err := OpenCStore(cfg.DBPath)
 	if err != nil {
-		log.Fatalf("database: %v", err)
+		log.Fatalf("database %s: %v%s", cfg.DBPath, err, dbHint(cfg.DBPath))
 	}
 	c, err := NewControl(cfg, store)
 	if err != nil {
@@ -132,6 +131,64 @@ func controlCmd() {
 	shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutCtx)
+}
+
+// controlDBPath: MRDNA_CONTROL_DB, else control.db in the data folder. The
+// image sets MRDNA_DB=/data/mrdna.db, so 0.2.0 stored Control's data there:
+// a Control that already has hosts in that file keeps using it.
+func controlDBPath(hostDB string) string {
+	if p := strings.TrimSpace(os.Getenv("MRDNA_CONTROL_DB")); p != "" {
+		return p
+	}
+	p := filepath.Join(filepath.Dir(hostDB), "control.db")
+	if _, err := os.Stat(p); err == nil {
+		return p
+	}
+	if hasControlTables(hostDB) {
+		log.Printf("using %s for Control's data (made by Mr-DNA 0.2.0); set MRDNA_CONTROL_DB to choose another file", hostDB)
+		return hostDB
+	}
+	return p
+}
+
+func hasControlTables(path string) bool {
+	if _, err := os.Stat(path); err != nil {
+		return false
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro&_pragma=busy_timeout(5000)")
+	if err != nil {
+		return false
+	}
+	defer db.Close()
+	var n int
+	if db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table' AND name='hosts'`).Scan(&n) != nil {
+		return false
+	}
+	return n > 0
+}
+
+// dbHint explains SQLite's "unable to open database file", which almost
+// always means the data folder isn't writable by the container's user.
+func dbHint(path string) string {
+	dir := filepath.Dir(path)
+	fi, err := os.Stat(dir)
+	if err != nil {
+		return fmt.Sprintf(" (%s doesn't exist: mount a writable folder at %s)", dir, dir)
+	}
+	if syscall.Access(dir, 2 /* W_OK */) == nil {
+		return ""
+	}
+	owner := -1
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		owner = int(st.Uid)
+	}
+	msg := fmt.Sprintf(" (%s isn't writable: it belongs to uid %d and Mr-DNA runs as uid %d.", dir, owner, os.Getuid())
+	if owner == 65534 {
+		msg += " On rootless Docker, root in the container is the user running the Docker daemon: make the folder owned by that user, not your login user."
+	} else {
+		msg += " Make the folder writable by that user (chown), or set PUID/PGID to the folder's owner."
+	}
+	return msg + " See docs/troubleshooting.md.)"
 }
 
 func (c *Control) Handler() http.Handler {

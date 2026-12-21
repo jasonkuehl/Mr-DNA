@@ -1,15 +1,18 @@
 # Mr-DNA Control: one page for all your hosts. OPTIONAL: Mr-DNA works fine
 # without it, one per host (docker-compose.yml).
 #
-# Run it once, on any machine your hosts can reach:
+# Full guide: docs/fleet.md. Run it once, on any machine your hosts can reach:
+#   cp control.env.example control.env && chmod 600 control.env   # then edit it
 #   docker compose -f docker-compose.control.yml --env-file control.env up -d
-# Then open it, add a host, and put the two lines it shows you in that host's
-# Mr-DNA .env. Hosts connect out to Control; Control never connects to them.
+# (--env-file: compose also reads the port, address and image from it.)
+# Then open it, add a host, and put the lines it shows into the .env that
+# host's Mr-DNA already uses. Every host you want to see must run Mr-DNA
+# itself: Control has NO Docker socket and only shows what hosts report.
 #
-# Control has NO Docker socket and no stacks folder: it only shows what hosts
-# report and passes your clicks (check, approve, update now, skip) back to
-# them. Put it behind HTTPS (a reverse proxy, or MRDNA_TLS_CERT/KEY) when
-# hosts reach it across networks: each check-in carries the host's token.
+# Behind a reverse proxy (recommended when hosts reach it across networks:
+# each check-in carries the host's token): remove `ports:` below, put this
+# service on the proxy's network, route to port 8080, and set
+# MRDNA_TRUSTED_PROXIES in control.env.
 services:
   mr-dna-control:
     image: ${MRDNA_IMAGE:-ghcr.io/jasonkuehl/mr-dna:latest}
@@ -21,8 +24,10 @@ services:
     # without a login). Optional: MRDNA_UI_USERS, MRDNA_PUBLIC_URL (shown in
     # the lines you paste into hosts), MRDNA_TRUSTED_PROXIES, MRDNA_TLS_CERT/KEY.
     env_file: control.env
-    # No Docker access at all, so no capabilities either. PUID/PGID = the
-    # owner of ./control-data if you created that folder yourself.
+    # No Docker access at all, so no capabilities either. ./control-data must
+    # be writable by this user: let Docker create it, or set PUID/PGID to the
+    # owner of a folder you made (rootful Docker). Rootless Docker: leave them
+    # unset; the folder must belong to the user running the Docker daemon.
     user: "${PUID:-0}:${PGID:-0}"
     cap_drop: [ALL]
     security_opt:

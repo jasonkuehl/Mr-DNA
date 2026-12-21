@@ -22,17 +22,20 @@ log (`docker logs mr-dna | grep self-check`).
 | ✖ `Docker X (API Y) is too old` | Docker older than 25 | upgrade Docker |
 | ✖ `docker compose doesn't run inside Mr-DNA` | broken image or very old build | `docker compose pull && docker compose up -d` |
 | ✖ `Stack "x": ... isn't visible inside Mr-DNA` | the stack's folder isn't mounted at its host path | move it under `MRDNA_STACKS_DIR`, or add `- /its/path:/its/path` in `docker-compose.override.yml` |
-| ✖ `Stack "x": can't edit ...` | Mr-DNA's user can't write the compose file | leave `PUID` unset (root + `DAC_OVERRIDE`), or set `PUID` to the file's owner |
-| ✖ `Stack "x": can't read env file` | an `env_file` the stack uses isn't readable | same as above |
-| ✖ `Can't write to /data` | `./data` owned by someone else | `sudo chown -R $PUID:$PGID data` |
+| ✖ `Stack "x": can't edit ..., so version updates of a, b will fail` | those containers can get a new version tag, which means editing the `image:` line, and Mr-DNA can't write the file | rootful: leave `PUID` unset (root + `DAC_OVERRIDE`), or set `PUID` to the file's owner. Rootless (owner shown as uid 65534): make the file writable for the Docker daemon's user. Read-only mount: mount it read-write. Or give those containers `mrdna.policy: notify`. Rebuild (digest) updates work either way |
+| ✖ `Stack "x": can't read ...` / `can't read env file` | docker compose couldn't load the stack | same owners as above, but only read access is needed |
+| ✖ `Can't write to /data` | `./data` owned by someone else | rootful: `sudo chown -R $PUID:$PGID data`. Rootless: owned by the Docker daemon's user |
+| ✖ `database /data/...: unable to open database file` (in the log, at start) | the data folder isn't writable, so Mr-DNA (or Control) stops | the message says who owns the folder and who Mr-DNA runs as; fix as for `/data` above |
 | ! `No web UI login configured` | UI is read-only and open | set a hashed `MRDNA_UI_PASSWORD` |
 | ! `... password is stored in plain text` | password not hashed | `docker exec -it mr-dna mr-dna hash-password`, paste the hash in single quotes |
 | ! `... short password` | under 12 characters | use a longer one |
 | ! `DISCORD_ALLOWED_USERS is empty` | anyone in the channel can approve | add your Discord user ID |
 | ! `The UI is served over plain HTTP` | passwords cross the network readable | HTTPS: `MRDNA_TLS_CERT`/`MRDNA_TLS_KEY`, or a reverse proxy |
 
-Only stacks whose policy can change them (`auto`, `approve`) need to be editable; `notify` stacks
-are never touched.
+Only stacks whose policy can change them (`auto`, `approve`) are checked: they must be readable,
+and writable only if one of their containers can get a new version tag. `notify` stacks, and
+containers that only get rebuilds of the same tag (`:latest`, `mrdna.track: digest`), never need
+an editable file.
 
 ## Updates
 

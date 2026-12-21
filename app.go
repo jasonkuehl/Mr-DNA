@@ -274,6 +274,50 @@ func (a *App) Check(ctx context.Context, reason string) {
 	a.RunSelfCheck(ctx, targets)
 }
 
+// Refresh re-reads the containers (images, labels, policies) without asking
+// any registry, so the dashboard and Control show changes made outside
+// Mr-DNA (new labels, a manual update, a new container) between checks.
+// Skipped while a check or an update is running.
+func (a *App) Refresh(ctx context.Context) {
+	if !a.opMu.TryLock() {
+		return
+	}
+	defer a.opMu.Unlock()
+	targets, err := a.Discover(ctx)
+	if err != nil {
+		a.reportTargetError("docker", withHint(a.docker.Host(), err))
+		return
+	}
+	a.clearTargetError("docker")
+	a.mu.Lock()
+	prev := map[string]*Target{}
+	for _, t := range a.targets {
+		prev[t.Key] = t
+	}
+	for _, t := range targets {
+		p := prev[t.Key]
+		switch {
+		case t.Policy == PolicyIgnore:
+			t.State, t.Reason = "skipped", "policy: ignore"
+		case p != nil && p.ImageID == t.ImageID && p.Image == t.Image && p.Policy == t.Policy &&
+			p.AutoLevel == t.AutoLevel && p.Track == t.Track && patternString(p.TagPattern) == patternString(t.TagPattern) && p.Cooldown == t.Cooldown:
+			t.State, t.Reason, t.Checked = p.State, p.Reason, p.Checked // nothing changed: keep the last result
+		case p != nil:
+			t.Reason = "changed since the last check (image or labels): runs again at the next check, or press Check now"
+		}
+	}
+	a.targets = targets
+	a.mu.Unlock()
+	a.RunSelfCheck(ctx, targets)
+}
+
+func patternString(r *regexp.Regexp) string {
+	if r == nil {
+		return ""
+	}
+	return r.String()
+}
+
 // checkPass checks targets (all, or only the keys in only), records offers,
 // runs auto-updates, and returns the keys that were successfully auto-updated.
 func (a *App) checkPass(ctx context.Context, only map[string]bool) (int, []string) {

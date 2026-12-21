@@ -26,7 +26,7 @@ marked 🔎.
 
 - [ ] 🔎 HTTPS: `MRDNA_TLS_CERT`/`MRDNA_TLS_KEY`, or a reverse proxy with `MRDNA_TRUSTED_PROXIES`
 - [ ] Keep the 7-day cooldown on, and read the release notes before approving
-- [ ] Use the [socket proxy](setup.md#2-pick-your-host-layout), or `PUID` so Mr-DNA runs without capabilities
+- [ ] Use the [socket proxy](setup.md#2-pick-your-host-layout), or (rootful Docker) `PUID` so Mr-DNA runs without capabilities; rootless Docker is already unprivileged
 - [ ] Back up stateful volumes before approving major updates ([why](how-it-works.md#rollback))
 
 ## What Mr-DNA can and can't do

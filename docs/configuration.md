@@ -26,6 +26,7 @@ Settings marked 🔑 are secrets. Each can also be read from a file with a `_FIL
 |---|---|---|
 | `MRDNA_SCHEDULE` | `0 4 * * *` | when to check; 5-field cron in `TZ` |
 | `MRDNA_CHECK_ON_START` | `true` | also check about 10 s after start-up |
+| – | every 2 min | between checks, containers are re-read from Docker (no registry calls), so new labels, manual updates and new containers show up in the UI and Control |
 | `MRDNA_DEFAULT_POLICY` | `approve` | for containers without a `mrdna.policy` label: `auto` · `approve` · `notify` · `ignore` |
 | `MRDNA_DEFAULT_AUTO_LEVEL` | `patch` | for `auto` containers without `mrdna.auto-level`: `digest` · `patch` · `minor` · `major` |
 | `MRDNA_LABEL_ENABLE` | `false` | `true` = only watch containers labelled `mrdna.enable=true` |
@@ -62,8 +63,9 @@ Report this host to a [Mr-DNA Control](fleet.md). Without these, the host runs s
 | `MRDNA_CONTROL_INSECURE` | `false` | `true` allows plain http to a public address (http to private IPs and single-label names is always allowed) |
 
 Control itself runs from the same image with `command: ["control"]`: see
-`docker-compose.control.yml` and `control.env.example`. It needs `MRDNA_UI_PASSWORD` or
-`MRDNA_UI_USERS`; its database defaults to `/data/control.db`.
+`docker-compose.control.yml`, `control.env.example` and the [guide](fleet.md). It needs
+`MRDNA_UI_PASSWORD` or `MRDNA_UI_USERS`. Its database is `MRDNA_CONTROL_DB`, by default
+`control.db` in `/data` (a Control set up with 0.2.0 keeps using its `/data/mrdna.db`).
 
 ## Release notes
 
