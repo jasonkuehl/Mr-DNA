@@ -3,6 +3,26 @@
 All notable changes to Mr-DNA. Versions follow [semantic versioning](https://semver.org/);
 before 1.0, a minor version may change settings or behaviour.
 
+## [Unreleased]
+
+### Changed
+- **Containers are re-read every 2 minutes** between checks (from Docker only, no registry calls),
+  so new labels, manual updates and new containers show up in the UI and in Control without
+  pressing Check now.
+- **Setup check:** a stack only has to be writable when one of its `auto`/`approve` containers can
+  get a new version tag. Rebuild (digest) updates, such as `:latest`, don't edit compose files, so
+  read-only stacks no longer show an error for them. The message names the containers affected and
+  explains read-only mounts and rootless Docker.
+- **"unable to open database file"** now says who owns the data folder and who Mr-DNA runs as.
+
+### Fixed
+- **Control's database is `control.db`**, as documented (`MRDNA_CONTROL_DB` to choose another). In
+  0.2.0 it was `mrdna.db`; a Control that already has hosts there keeps using it.
+- **Docs:** rootless Docker needs **no** `PUID`/`PGID` (the old advice made Mr-DNA unable to reach
+  the socket). The Control guide is now complete step-by-step: choosing an address hosts accept,
+  where the host lines go, reverse proxies and `MRDNA_TRUSTED_PROXIES`, the first-week cooldown,
+  and a troubleshooting table.
+
 ## [0.2.0] - 2026-12-19
 
 ### Mr-DNA Control (optional)

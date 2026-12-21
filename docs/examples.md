@@ -441,11 +441,14 @@ services:
 ### D. Rootless Docker
 
 ```ini
-# .env (your rootless user's ID: `id -u`)
-PUID=1001
-PGID=1001
+# .env: <uid> is the user that runs the Docker daemon (`id -u docker-runner`, for example).
+# No PUID/PGID: root in the container is already that user, not real root.
 DOCKER_SOCK=/run/user/1001/docker.sock
 ```
+
+`./data` and any compose file Mr-DNA should edit must be writable by that user. Rebuild (digest)
+updates work with read-only compose files; [Setup → Rootless Docker](setup.md#rootless-docker)
+explains the rest.
 
 ### E. Rootful Docker, no capabilities at all
 

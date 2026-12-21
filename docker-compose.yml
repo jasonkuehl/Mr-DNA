@@ -11,10 +11,12 @@ services:
     restart: unless-stopped
     env_file: .env
     # Default: root, but with every capability dropped except DAC_OVERRIDE
-    # (needed to edit compose files owned by other users). Set PUID/PGID to
-    # the owner of your stacks (and DOCKER_GID to the docker socket's group on
-    # rootful hosts) to run with no capabilities at all; on rootless Docker,
-    # PUID/PGID = the rootless user (e.g. 1001) and DOCKER_GID can stay unset.
+    # (needed to edit compose files owned by other users). Rootful Docker:
+    # set PUID/PGID to the owner of your stacks (and DOCKER_GID to the docker
+    # socket's group) to run with no capabilities at all. Rootless Docker:
+    # leave PUID/PGID unset. Root in the container IS the user running the
+    # Docker daemon there (not real root), and any other PUID maps to a user
+    # that can't even open the socket.
     user: "${PUID:-0}:${PGID:-0}"
     group_add:
       - "${DOCKER_GID:-0}"
@@ -37,7 +39,7 @@ services:
     volumes:
       # Database + mrdna-settings.json live next to this file, so they survive
       # rebuilds, `down -v` and moving hosts. Back this folder up. It must be
-      # writable by PUID.
+      # writable by PUID (rootless Docker: by the user running the daemon).
       - ./data:/data
       # Rootful: /var/run/docker.sock. Rootless: /run/user/<uid>/docker.sock.
       - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock

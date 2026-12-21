@@ -159,10 +159,11 @@ func (a *App) SelfCheck(ctx context.Context, targets []*Target) []Finding {
 		targets, _ = a.Discover(ctx)
 	}
 	type stack struct {
-		dir     string
-		files   []string
-		env     []string
-		editing bool // some service may be updated (auto/approve), so files must be writable
+		dir      string
+		files    []string
+		env      []string
+		applying bool     // some service may be updated (auto/approve): files must be visible and readable
+		editing  []string // services that can get a version-tag update: their image: line is edited, so files must be writable
 	}
 	stacks := map[string]*stack{}
 	for _, t := range targets {
@@ -175,7 +176,12 @@ func (a *App) SelfCheck(ctx context.Context, targets []*Target) []Finding {
 			stacks[t.Compose.Project] = s
 		}
 		if t.Policy == PolicyAuto || t.Policy == PolicyApprove {
-			s.editing = true
+			s.applying = true
+			// Rebuilds of the same tag (digest updates, e.g. :latest) are
+			// pulled and started without touching the compose file.
+			if _, isVer := ParseVersion(t.Tag); isVer && t.Track != "digest" {
+				s.editing = append(s.editing, t.Key)
+			}
 		}
 	}
 	names := make([]string, 0, len(stacks))
@@ -186,7 +192,7 @@ func (a *App) SelfCheck(ctx context.Context, targets []*Target) []Finding {
 	good := 0
 	for _, n := range names {
 		s := stacks[n]
-		if !s.editing {
+		if !s.applying {
 			good++ // notify-only: Mr-DNA never touches the files
 			continue
 		}
@@ -198,12 +204,23 @@ func (a *App) SelfCheck(ctx context.Context, targets []*Target) []Finding {
 				problem = true
 				break
 			}
-			if syscall.Access(f, 2 /* W_OK */) != nil {
-				owner := -1
-				if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-					owner = int(st.Uid)
+			if syscall.Access(f, 4 /* R_OK */) != nil {
+				add("error", fmt.Sprintf("Stack %q: can't read %s, so docker compose can't update it. %s", n, f, ownerHint(fi)))
+				problem = true
+				break
+			}
+			if len(s.editing) == 0 {
+				continue // only rebuild (digest) updates: the file is read, never written
+			}
+			if err := syscall.Access(f, 2 /* W_OK */); err != nil {
+				who := strings.Join(s.editing, ", ")
+				why := ownerHint(fi)
+				if errors.Is(err, syscall.EROFS) {
+					why = "The folder is mounted read-only."
 				}
-				add("error", fmt.Sprintf("Stack %q: can't edit %s (owner uid %d, Mr-DNA runs as uid %d). Leave PUID unset to run as root, or set PUID to the owner.", n, f, owner, os.Getuid()))
+				add("error", fmt.Sprintf("Stack %q: can't edit %s, so version updates of %s will fail (nothing is changed). %s "+
+					"Or give those containers mrdna.policy: notify, or mrdna.track: digest if rebuilds of the same tag are enough. "+
+					"Rebuild (digest) updates still work.", n, f, who, why))
 				problem = true
 				break
 			}
@@ -222,7 +239,7 @@ func (a *App) SelfCheck(ctx context.Context, targets []*Target) []Finding {
 		}
 	}
 	if len(stacks) > 0 && good == len(stacks) {
-		add("ok", fmt.Sprintf("%d compose stack(s) visible and editable", good))
+		add("ok", fmt.Sprintf("%d compose stack(s) ready for updates", good))
 	}
 
 	// 4. Data folder writable (settings backup).
@@ -235,6 +252,20 @@ func (a *App) SelfCheck(ctx context.Context, targets []*Target) []Finding {
 		add("warn", w)
 	}
 	return out
+}
+
+// ownerHint explains why a file can't be read or written, including the
+// rootless-Docker case where its owner isn't mapped into the container.
+func ownerHint(fi os.FileInfo) string {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return ""
+	}
+	if st.Uid == 65534 {
+		return "It belongs to a user outside Docker's user namespace (rootless Docker: root in the container is the user running the Docker daemon, " +
+			"and files owned by anyone else, such as your login user, are read-only to it). Make the file and its folder owned by, or group-writable for, the Docker daemon's user."
+	}
+	return fmt.Sprintf("It belongs to uid %d and Mr-DNA runs as uid %d: leave PUID unset (root with DAC_OVERRIDE on rootful Docker), or set PUID to the owner.", st.Uid, os.Getuid())
 }
 
 // securityWarnings lists risky settings.

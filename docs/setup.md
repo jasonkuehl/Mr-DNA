@@ -52,11 +52,29 @@ Find the row that matches your host:
 |---|---|
 | **Rootful, simplest** | nothing extra. Runs as root with every capability dropped except `DAC_OVERRIDE`, so it can edit compose files owned by other users |
 | **Rootful, no capabilities** | `PUID` and `PGID` = owner of the stacks, `DOCKER_GID` = `stat -c %g /var/run/docker.sock`, then `sudo chown -R $PUID:$PGID data` |
-| **Rootless Docker** | `PUID=1001`, `PGID=1001`, `DOCKER_SOCK=/run/user/1001/docker.sock` (use your rootless user's ID) |
+| **Rootless Docker** | `DOCKER_SOCK=/run/user/<uid>/docker.sock`, where `<uid>` is the user that runs the Docker daemon. **Leave `PUID`/`PGID` unset**: root in the container *is* that user (not real root). See [Rootless Docker](#rootless-docker) below |
 | **Socket proxy** | `COMPOSE_FILE=docker-compose.yml:docker-compose.socket-proxy.yml`. Mr-DNA then reaches Docker over TCP through [linuxserver/socket-proxy](https://github.com/linuxserver/docker-socket-proxy) and never mounts the socket. Add `:docker-compose.override.yml` at the end if you use one |
 
 Other connection options (a remote daemon over TLS, a different port or bind address) are in
 [Configuration → Docker connection](configuration.md#docker-connection).
+
+### Rootless Docker
+
+With rootless Docker, the daemon runs as an ordinary user (for example `docker-runner`), and so does
+everything in its containers. Root in a container is that user on the host. Two things follow:
+
+- **`./data` must be writable by the daemon's user.** Let Docker create it on the first start, or
+  `chown` it to that user. A folder you made as your own login user won't work: Mr-DNA stops with
+  `unable to open database file` and tells you who owns the folder.
+- **Your compose files are read-only to Mr-DNA unless the daemon's user can write them.** Files
+  that belong to your login user show up inside the container as owned by uid 65534. Mr-DNA can still
+  apply *rebuild* updates (a new build of the same tag, such as `:latest`): those never edit a file.
+  *Version* updates (`1.27` → `1.31`) edit the `image:` line, so for those, give the files to the
+  daemon's user (or make them group-writable for its group), or give those containers
+  `mrdna.policy: notify`. The setup check names every container affected.
+
+If your compose files are in git, remember that a version update edits them on the host: commit
+the change, or keep version-tagged containers on `notify`.
 
 ## 3. Create the Discord bot (once)
 
@@ -131,6 +149,9 @@ Repeat steps 1, 2 and 4 on every Docker host with a **different `MRDNA_HOST_NAME
 Discord token and channel. Each host has its own web UI. In Discord, every message is tagged with
 its host, and a button press is only acted on by the host named in it.
 
+For one page over all of them, add [Mr-DNA Control](fleet.md) (optional). Each host still needs
+its own Mr-DNA from the steps above: Control only shows what they report.
+
 ## Private registries
 
 After `docker login` on the host, mount its credentials read-only in `docker-compose.override.yml`:
@@ -163,8 +184,8 @@ never replaces itself mid-run. To upgrade:
 docker compose pull && docker compose up -d
 ```
 
-To pin a version, set `MRDNA_IMAGE=ghcr.io/jasonkuehl/mr-dna:0.1.0` in `.env` (or `:0.1` for the
-newest 0.1.x). Mr-DNA still tells you when a newer version is out. Releases and their notes are
+To pin a version, set `MRDNA_IMAGE=ghcr.io/jasonkuehl/mr-dna:0.2.0` in `.env` (or `:0.2` for the
+newest 0.2.x). Mr-DNA still tells you when a newer version is out. Releases and their notes are
 on the [releases page](https://github.com/jasonkuehl/Mr-DNA/releases); [CHANGELOG.md](../CHANGELOG.md) has them all.
 
 <details><summary>Upgrading an early install that used a named volume</summary>

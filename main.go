@@ -54,7 +54,7 @@ func main() {
 	}
 	store, err := OpenStore(cfg.DBPath)
 	if err != nil {
-		log.Fatalf("database: %v", err)
+		log.Fatalf("database %s: %v%s", cfg.DBPath, err, dbHint(cfg.DBPath))
 	}
 	reg, err := NewRegistry(cfg.Platform)
 	if err != nil {
@@ -109,6 +109,11 @@ func main() {
 	// not only at the next full check.
 	if _, err := sched.AddFunc("@every 15m", func() { app.ProcessDue(ctx) }); err != nil {
 		log.Fatalf("cooldown ticker: %v", err)
+	}
+	// Between checks, keep the container list current (local Docker only, no
+	// registry calls), so label changes and manual updates show up quickly.
+	if _, err := sched.AddFunc("@every 2m", func() { app.Refresh(ctx) }); err != nil {
+		log.Fatalf("refresh ticker: %v", err)
 	}
 	sched.Start()
 	defer sched.Stop()
