@@ -5,6 +5,7 @@
 - [Policies](#policies)
 - [The life of an update](#the-life-of-an-update)
 - [Cooldown and digest pinning](#cooldown-and-digest-pinning)
+- [Compose file changes](#compose-file-changes)
 - [Applying an update](#applying-an-update)
 - [Rollback](#rollback)
 - [Release notes](#release-notes)
@@ -148,6 +149,23 @@ the edit shows up as an uncommitted change.
 (default 3 minutes). Without a healthcheck: it stays running without restarts for
 `MRDNA_STABLE_FOR` (default 20 seconds).
 
+
+## Compose file changes
+
+If a compose file names a different image than the one running, for example after a `git pull`
+or a merged Renovate PR that nobody deployed (`traefik:v3.5` running, the file says `v3.6`), the
+check offers that as an update of kind **file**: `v3.5 → v3.6 (compose file)`.
+
+- Applying it changes nothing in the file. Mr-DNA pulls the pinned digest of the image the file
+  names, then runs `docker compose up -d --no-deps --pull never`, so it works even when the
+  stacks are mounted read-only.
+- The cooldown counts from that image's release, like any other update.
+- It replaces any registry update of the old tag: deploying the file comes first.
+- No rollback: the file itself names the new image, so an unhealthy result is reported as failed,
+  with the fix (revert the file, then `docker compose up -d`).
+- Containers that share its network (`network_mode: service:x`) are recreated with it.
+
+Mr-DNA reads the files with `docker compose config`, so variables, env files and includes count.
 
 ## Updating Mr-DNA itself
 

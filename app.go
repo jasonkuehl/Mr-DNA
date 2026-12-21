@@ -62,6 +62,9 @@ type App struct {
 	// start no other update in the seconds before it's stopped.
 	handedOff atomic.Bool
 
+	fileMu     sync.Mutex
+	fileImages map[string]map[string]string // per check pass: compose project -> service -> image
+
 	cfg     *Config
 	docker  *Docker
 	reg     *Registry
@@ -233,6 +236,7 @@ func (a *App) resolvePolicy(t *Target) {
 type offer struct {
 	toTag, toDigest string
 	level           Level
+	kind            string // overrides level.String(): KindFile
 	auto            bool
 }
 
@@ -390,6 +394,9 @@ func patternString(r *regexp.Regexp) string {
 // checkPass checks targets (all, or only the keys in only), records offers,
 // runs auto-updates, and returns the keys that were successfully auto-updated.
 func (a *App) checkPass(ctx context.Context, only map[string]bool) (int, []string) {
+	a.fileMu.Lock()
+	a.fileImages = nil // read the compose files afresh
+	a.fileMu.Unlock()
 	targets, err := a.Discover(ctx)
 	if err != nil {
 		log.Printf("check: %v", err)
@@ -487,11 +494,15 @@ func releasedText(u *Update) string {
 }
 
 // releaseTime reads when digest (an update of t) was built; zero if unknown.
-func (a *App) releaseTime(ctx context.Context, t *Target, digest string) time.Time {
+func (a *App) releaseTime(ctx context.Context, t *Target, u *Update, digest string) time.Time {
 	if a.reg == nil || digest == "" {
 		return time.Time{}
 	}
-	ref, err := ParseImageRef(t.Image)
+	img := t.Image
+	if u.Kind == KindFile {
+		img = fileImageRef(u)
+	}
+	ref, err := ParseImageRef(img)
 	if err != nil {
 		return time.Time{}
 	}
@@ -578,7 +589,11 @@ func (a *App) verifyPin(ctx context.Context, u *Update, t *Target) bool {
 	if err != nil {
 		return false
 	}
-	nt, err := ParseImageRef(ref.WithTag(u.ToTag))
+	img := ref.WithTag(u.ToTag)
+	if u.Kind == KindFile {
+		img = fileImageRef(u)
+	}
+	nt, err := ParseImageRef(img)
 	if err != nil {
 		return false
 	}
@@ -590,7 +605,7 @@ func (a *App) verifyPin(ctx context.Context, u *Update, t *Target) bool {
 	if cur == u.ToDigest {
 		return true
 	}
-	if u.Kind == "digest" {
+	if u.Kind == "digest" || u.Kind == KindFile {
 		_ = a.store.SetStatus(u.ID, "superseded", "an even newer build of the tag appeared; it gets its own cooldown", "")
 		u.Status = "superseded"
 		a.notifyResult(u, "")
@@ -627,6 +642,18 @@ func (a *App) checkTarget(ctx context.Context, t *Target) ([]offer, error) {
 		return nil, nil
 	}
 	repo := ref.Ref.Context()
+
+	// The compose file names another image than the running one: deploying
+	// the file is the update (registry updates of the old tag don't matter).
+	if t.Compose != nil {
+		fo, err := a.fileOffer(ctx, t, ref)
+		if err != nil {
+			return nil, err
+		}
+		if fo != nil {
+			return []offer{*fo}, nil
+		}
+	}
 
 	var offers []offer
 	cur, isVer := ParseVersion(t.Tag)
@@ -711,11 +738,11 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 	keep := map[int64]bool{}
 	for _, o := range offers {
 		u := &Update{Key: t.Key, Container: t.Name, Image: t.Image, FromTag: t.Tag, ToTag: o.toTag,
-			ToDigest: o.toDigest, Kind: o.level.String(), Auto: o.auto}
+			ToDigest: o.toDigest, Kind: nz(o.kind, o.level.String()), Auto: o.auto}
 		if a.store.IsSkipped(t.Key, u.VersionKey()) {
 			continue
 		}
-		if u.Kind != "digest" {
+		if u.Kind != "digest" && u.Kind != KindFile { // file tags may float (v3): a new digest is a new offer
 			if ex, err := a.store.FindOpenByTag(t.Key, t.Image, u.ToTag); err == nil && ex.ToDigest != u.ToDigest {
 				if ex.ToDigest == "" { // row from before digest pinning: adopt, keep its clock
 					_ = a.store.PinDigest(ex.ID, u.ToDigest)
@@ -728,7 +755,7 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 		if ex, err := a.store.FindUpdate(t.Key, t.Image, u.ToTag, u.ToDigest, "pending", "approved", "notify", "failed", "rolled_back", "applying"); err == nil {
 			keep[ex.ID] = true
 			if ex.ReleasedAt.IsZero() { // row from before release-time cooldowns
-				if at := a.releaseTime(ctx, t, ex.ToDigest); !at.IsZero() {
+				if at := a.releaseTime(ctx, t, ex, ex.ToDigest); !at.IsZero() {
 					_ = a.store.SetReleased(ex.ID, at)
 				}
 			}
@@ -743,7 +770,7 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 			}
 			a.attachNotes(ctx, t, u, img.Config.Labels)
 		}
-		u.ReleasedAt = a.releaseTime(ctx, t, u.ToDigest)
+		u.ReleasedAt = a.releaseTime(ctx, t, u, u.ToDigest)
 		switch {
 		case o.auto:
 			u.Status = "pending"
@@ -793,11 +820,16 @@ func (a *App) attachNotes(ctx context.Context, t *Target, u *Update, localLabels
 			}
 		}
 	}
-	if u.Kind == "digest" {
-		// Same tag, new build: tell the builds apart by their commit labels.
+	if u.Kind == "digest" || u.Kind == KindFile {
+		// Same tag, new build (or whatever the compose file names now): tell
+		// the builds apart by their commit labels.
+		nref, nerr := ref, refErr
+		if u.Kind == KindFile {
+			nref, nerr = ParseImageRef(fileImageRef(u))
+		}
 		var newLabels map[string]string
-		if a.reg != nil && refErr == nil && u.ToDigest != "" {
-			if lb, err := a.reg.RemoteLabels(ctx, ref.Ref.Context().Digest(u.ToDigest)); err == nil {
+		if a.reg != nil && nerr == nil && u.ToDigest != "" {
+			if lb, err := a.reg.RemoteLabels(ctx, nref.Ref.Context().Digest(u.ToDigest)); err == nil {
 				newLabels = lb
 			}
 		}
@@ -805,6 +837,9 @@ func (a *App) attachNotes(ctx context.Context, t *Target, u *Update, localLabels
 			src = sourceFromLabels(newLabels, "")
 		}
 		n := a.notes.ForBuild(ctx, src, buildFromLabels(localLabels, newLabels))
+		if u.Kind == KindFile {
+			n.Text = strings.TrimSpace("_The compose file now says `" + fileImageRef(u) + "`; this deploys it._\n\n" + n.Text)
+		}
 		u.Notes, u.NotesURL = n.Text, n.URL
 		if u.NotesURL == "" && refErr == nil {
 			u.NotesURL = registryPage(ref.Ref.Context())
@@ -934,6 +969,9 @@ func (a *App) SetAutoFromNow(id int64, by string) (string, error) {
 	u, err := a.store.GetUpdate(id)
 	if err != nil {
 		return "", err
+	}
+	if _, ok := parseLevel(u.Kind); !ok {
+		return "", fmt.Errorf("%s updates have no auto level: use Approve", u.Kind)
 	}
 	o := a.store.GetOverride(u.Key)
 	o.Policy, o.AutoLevel = string(PolicyAuto), u.Kind

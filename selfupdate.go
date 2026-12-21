@@ -217,11 +217,15 @@ func doSelfUpdate(p *selfPlan) (string, error) {
 		return "", err
 	}
 	a := &App{cfg: &Config{DockerHost: p.DockerHost, HealthTimeout: p.HealthTimeout, StableFor: p.StableFor, Cleanup: p.Cleanup}, docker: d}
-	ref, err := ParseImageRef(p.Image)
+	u := &Update{ID: p.UpdateID, Key: p.Key, Image: p.Image, ToTag: p.ToTag, ToDigest: p.ToDigest, Kind: p.Kind}
+	img := p.Image
+	if p.Kind == KindFile {
+		img = fileImageRef(u)
+	}
+	ref, err := ParseImageRef(img)
 	if err != nil {
 		return "", err
 	}
-	u := &Update{ID: p.UpdateID, Key: p.Key, Image: p.Image, ToTag: p.ToTag, ToDigest: p.ToDigest, Kind: p.Kind}
 	ctx, cancel := context.WithTimeout(context.Background(), p.HealthTimeout*3+15*time.Minute)
 	defer cancel()
 	log.Printf("updating %s: %s", p.Key, u.Label())
@@ -321,7 +325,11 @@ func (a *App) selfRuns(ctx context.Context, u *Update) bool {
 	if err != nil {
 		return false
 	}
-	ref, err := ParseImageRef(u.Image)
+	want := u.Image
+	if u.Kind == KindFile {
+		want = fileImageRef(u)
+	}
+	ref, err := ParseImageRef(want)
 	if err != nil {
 		return false
 	}
