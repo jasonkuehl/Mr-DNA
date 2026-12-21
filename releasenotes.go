@@ -224,8 +224,8 @@ func normTag(t string) string {
 }
 
 // For fetches notes for an update. src is the source repo URL (may be empty).
-// For tag bumps it collects every release in (from, to]; for digest updates of
-// a moving tag it shows the newest stable release as context.
+// It collects every release in (from, to]. Digest updates (same tag rebuilt)
+// use ForBuild instead.
 func (f *NotesFetcher) For(ctx context.Context, src, fromTag, toTag, kind string) Notes {
 	host, owner, repo, ok := SourceRepo(src)
 	if !ok {
@@ -245,17 +245,6 @@ func (f *NotesFetcher) For(ctx context.Context, src, fromTag, toTag, kind string
 		return n
 	}
 	if len(rels) == 0 {
-		return n
-	}
-
-	if kind == "digest" {
-		for _, r := range rels {
-			if !r.Draft && !r.Prerelease {
-				n.URL = r.HTMLURL
-				n.Text = fmt.Sprintf("_Same tag rebuilt upstream. Latest release is **%s**:_\n\n%s", nz(r.Name, r.TagName), strings.TrimSpace(r.Body))
-				return n
-			}
-		}
 		return n
 	}
 
@@ -289,6 +278,164 @@ func (f *NotesFetcher) For(ctx context.Context, src, fromTag, toTag, kind string
 	if n.Text == "" {
 		n.Text = "_No release matching " + toTag + " found; see the releases page._"
 	}
+	return n
+}
+
+// Build tells two images of a digest update apart, from their OCI labels
+// (org.opencontainers.image.revision / .version).
+type Build struct {
+	OldRev, NewRev string // source commits; "" = not labelled
+	NewVersion     string // version label of the new image, e.g. v3.41.3 or "latest"
+}
+
+var revRe = regexp.MustCompile(`^[0-9a-fA-F]{7,64}$`)
+
+func buildFromLabels(old, new map[string]string) Build {
+	rev := func(m map[string]string) string {
+		for _, k := range []string{"org.opencontainers.image.revision", "org.label-schema.vcs-ref"} {
+			if v := strings.TrimSpace(m[k]); revRe.MatchString(v) { // labels are untrusted: hex only
+				return strings.ToLower(v)
+			}
+		}
+		return ""
+	}
+	return Build{OldRev: rev(old), NewRev: rev(new), NewVersion: strings.TrimSpace(new["org.opencontainers.image.version"])}
+}
+
+type compared struct {
+	Total   int `json:"total_commits"`
+	Commits []struct {
+		SHA    string `json:"sha"`
+		Commit struct {
+			Message string `json:"message"`
+		} `json:"commit"`
+	} `json:"commits"`
+}
+
+// compare lists the commits between two revisions (GitHub and Gitea answer
+// the same shape).
+func (f *NotesFetcher) compare(ctx context.Context, host, owner, repo, from, to string) (*compared, error) {
+	var api string
+	if host == "github.com" {
+		api = fmt.Sprintf("https://api.github.com/repos/%s/%s/compare/%s...%s", url.PathEscape(owner), url.PathEscape(repo), from, to)
+	} else {
+		api = fmt.Sprintf("https://%s/api/v1/repos/%s/%s/compare/%s...%s", host, url.PathEscape(owner), url.PathEscape(repo), from, to)
+	}
+	req, _ := http.NewRequestWithContext(ctx, "GET", api, nil)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "mr-dna")
+	if host == "github.com" && f.githubToken != "" {
+		req.Header.Set("Authorization", "Bearer "+f.githubToken)
+	}
+	resp, err := f.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("%s compare: HTTP %d", host, resp.StatusCode)
+	}
+	var c compared
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReleasesBody)).Decode(&c); err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// ForBuild writes the notes for a digest update (the same tag, rebuilt). A
+// moving tag like latest is often built from every commit, not from a
+// release, so the newest release's notes would describe something else:
+// say which commit it is, and list what changed since the running build.
+func (f *NotesFetcher) ForBuild(ctx context.Context, src string, b Build) Notes {
+	host, owner, repo, ok := SourceRepo(src)
+	if !ok {
+		return Notes{}
+	}
+	n := Notes{SourceURL: fmt.Sprintf("https://%s/%s/%s", host, owner, repo)}
+	n.URL = n.SourceURL + "/releases"
+	if !f.allowed[host] {
+		n.Text = "_Release notes from " + host + " aren't fetched: add it to MRDNA_FORGE_HOSTS to allow it._"
+		return n
+	}
+	rels, relErr := f.releases(ctx, host, owner, repo)
+	var cmp *compared
+	var cmpErr error
+	if b.OldRev != "" && b.NewRev != "" && !sameRev(b.OldRev, b.NewRev) {
+		cmp, cmpErr = f.compare(ctx, host, owner, repo, b.OldRev, b.NewRev)
+	}
+	return buildNotes(n, rels, relErr, cmp, cmpErr, b)
+}
+
+func sameRev(a, b string) bool { return strings.HasPrefix(a, b) || strings.HasPrefix(b, a) }
+
+func short7(rev string) string {
+	if len(rev) > 7 {
+		return rev[:7]
+	}
+	return rev
+}
+
+func newestStable(rels []release) *release {
+	for i := range rels {
+		if !rels[i].Draft && !rels[i].Prerelease {
+			return &rels[i]
+		}
+	}
+	return nil
+}
+
+func buildNotes(n Notes, rels []release, relErr error, cmp *compared, cmpErr error, b Build) Notes {
+	// The new image says it is a release we know: show that release.
+	if v := normTag(b.NewVersion); v != "" && v != "latest" {
+		for _, r := range rels {
+			if !r.Draft && normTag(r.TagName) == v {
+				n.URL = r.HTMLURL
+				n.Text = fmt.Sprintf("_Rebuild of release **%s**:_\n\n%s", nz(r.Name, r.TagName), strings.TrimSpace(r.Body))
+				return n
+			}
+		}
+	}
+	var parts []string
+	switch {
+	case b.NewRev == "":
+		parts = append(parts, "_Same tag rebuilt upstream. The image doesn't say which commit it was built from, so it may not be a release._")
+	case b.OldRev != "" && sameRev(b.OldRev, b.NewRev):
+		n.URL = n.SourceURL + "/commit/" + b.NewRev
+		parts = append(parts, fmt.Sprintf("_Rebuilt from the same commit `%s` as the running image: no code changes, only its base image or dependencies._", short7(b.NewRev)))
+	case b.OldRev == "":
+		n.URL = n.SourceURL + "/commit/" + b.NewRev
+		parts = append(parts, fmt.Sprintf("_Not a release: a build of commit `%s`._", short7(b.NewRev)))
+	default:
+		n.URL = n.SourceURL + "/compare/" + b.OldRev + "..." + b.NewRev
+		head := fmt.Sprintf("_Not a release: a build of commit `%s` (you run `%s`)._", short7(b.NewRev), short7(b.OldRev))
+		switch {
+		case cmpErr != nil:
+			parts = append(parts, head+"\n\n_Couldn't list the commits in between: "+cmpErr.Error()+". The link shows them._")
+		case cmp != nil:
+			total := cmp.Total
+			if total == 0 {
+				total = len(cmp.Commits)
+			}
+			lines := []string{fmt.Sprintf("%s\n\n**%d commit%s since your build:**", head, total, map[bool]string{true: "", false: "s"}[total == 1])}
+			shown := 0
+			for i := len(cmp.Commits) - 1; i >= 0 && shown < 20; i-- { // newest first
+				c := cmp.Commits[i]
+				msg := strings.TrimSpace(strings.SplitN(c.Commit.Message, "\n", 2)[0])
+				lines = append(lines, fmt.Sprintf("- %s (`%s`)", truncate(msg, 120), short7(c.SHA)))
+				shown++
+			}
+			if total > shown {
+				lines = append(lines, fmt.Sprintf("- … and %d more", total-shown))
+			}
+			parts = append(parts, strings.Join(lines, "\n"))
+		}
+	}
+	if r := newestStable(rels); r != nil {
+		parts = append(parts, fmt.Sprintf("_Newest release: [%s](%s)._", nz(r.Name, r.TagName), r.HTMLURL))
+	} else if relErr != nil {
+		parts = append(parts, "_Couldn't load releases: "+relErr.Error()+"_")
+	}
+	n.Text = truncate(strings.Join(parts, "\n\n"), 30000)
 	return n
 }
 

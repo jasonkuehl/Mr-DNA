@@ -793,6 +793,24 @@ func (a *App) attachNotes(ctx context.Context, t *Target, u *Update, localLabels
 			}
 		}
 	}
+	if u.Kind == "digest" {
+		// Same tag, new build: tell the builds apart by their commit labels.
+		var newLabels map[string]string
+		if a.reg != nil && refErr == nil && u.ToDigest != "" {
+			if lb, err := a.reg.RemoteLabels(ctx, ref.Ref.Context().Digest(u.ToDigest)); err == nil {
+				newLabels = lb
+			}
+		}
+		if src == "" {
+			src = sourceFromLabels(newLabels, "")
+		}
+		n := a.notes.ForBuild(ctx, src, buildFromLabels(localLabels, newLabels))
+		u.Notes, u.NotesURL = n.Text, n.URL
+		if u.NotesURL == "" && refErr == nil {
+			u.NotesURL = registryPage(ref.Ref.Context())
+		}
+		return
+	}
 	n := a.notes.For(ctx, src, u.FromTag, u.ToTag, u.Kind)
 	u.Notes, u.NotesURL = n.Text, n.URL
 	if u.NotesURL == "" && refErr == nil {
