@@ -68,6 +68,7 @@ func templateFuncs() template.FuncMap {
 		},
 		"when":     func(t time.Time) string { return t.Local().Format("Mon Jan 2 15:04") },
 		"cooldown": fmtCooldown,
+		"released": func(t time.Time) bool { return !t.Before(releaseFloor) },
 		"short":    shortDigest,
 		"slug":     func(s string) string { return strings.NewReplacer(" ", "-", "_", "-").Replace(s) },
 		// dict passes several values to a sub-template: dict "Host" .X "U" .Y

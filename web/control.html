@@ -28,9 +28,9 @@
 
 {{/* Buttons for one open update. Needs .Host (host name) and .U (RUpdate). */}}
 {{define "c-buttons"}}{{$u := .U}}{{$p := printf "/api/hosts/%s/updates/%d" .Host $u.ID}}
-{{if or (eq $u.Status "pending") (eq $u.Status "failed") (eq $u.Status "rolled_back")}}
+{{if or (eq $u.Status "pending") (eq $u.Status "notify") (eq $u.Status "failed") (eq $u.Status "rolled_back")}}
 <span class="btns">
-  <button class="btn sm go" data-post="{{$p}}/approve" title="{{if cooling $u.ReadyAt}}Applies by itself when the cooldown ends{{end}}">{{if ne $u.Status "pending"}}Retry{{else if cooling $u.ReadyAt}}Approve ⏳{{else}}Approve{{end}}</button>
+  <button class="btn sm go" data-post="{{$p}}/approve" title="{{if cooling $u.ReadyAt}}Applies by itself when the cooldown ends{{end}}">{{if and (ne $u.Status "pending") (ne $u.Status "notify")}}Retry{{else if cooling $u.ReadyAt}}Approve ⏳{{else}}Update{{end}}</button>
   {{if cooling $u.ReadyAt}}<button class="btn sm warn" data-post="{{$p}}/now" data-confirm="Update {{$u.Key}} on {{.Host}} now, before the cooldown ends? This is recorded as an override.">⚡ Update now</button>{{end}}
   <button class="btn sm" data-post="{{$p}}/skip">Skip</button>
 </span>
@@ -40,8 +40,6 @@
   <button class="btn sm warn" data-post="{{$p}}/now" data-confirm="Update {{$u.Key}} on {{.Host}} now, before the cooldown ends? This is recorded as an override.">⚡ Update now</button>
   <button class="btn sm" data-post="{{$p}}/skip">Skip</button>
 </span>
-{{else if eq $u.Status "notify"}}
-<span class="btns"><button class="btn sm" data-post="{{$p}}/skip">Skip</button></span>
 {{end}}{{end}}
 
 {{define "c-update"}}{{template "kind" .U.Kind}} {{.U.Label}} <span class="pill p-{{slug .U.Status}}">{{status .U.Status}}</span>

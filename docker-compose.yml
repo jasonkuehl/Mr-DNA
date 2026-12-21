@@ -47,5 +47,6 @@ services:
       # (compose labels record host paths): the folder that holds them.
       - ${MRDNA_STACKS_DIR:?set MRDNA_STACKS_DIR in .env to the folder holding your compose stacks}:${MRDNA_STACKS_DIR}
     labels:
-      # Mr-DNA never replaces itself; it only tells you about new versions.
+      # Mr-DNA tells you about its own new versions; press Update to let it
+      # upgrade itself (a helper container does the swap and the rollback).
       mrdna.policy: notify

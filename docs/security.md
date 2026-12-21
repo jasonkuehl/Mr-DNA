@@ -107,7 +107,7 @@ New image versions are the main risk an updater adds. Mr-DNA's defences:
 
 | Defence | Protects against |
 |---|---|
-| **Cooldown** (7 days by default), counted from when Mr-DNA first saw the version | poisoned releases and hijacked accounts, which are usually found and pulled within days |
+| **Cooldown** (7 days by default), counted from the image's release (build time), or with `MRDNA_COOLDOWN_FROM=seen` from when Mr-DNA first saw it | poisoned releases and hijacked accounts, which are usually found and pulled within days |
 | **Digest pinning**: the reviewed digest is deployed, never "the tag now" | a tag being swapped after you approved it |
 | **Re-push detection**: the tag is re-checked at every check and right before unattended applies | quiet replacement of a version during its cooldown (⚠️ alert, fresh cooldown) |
 | **Deployed-digest check** after the update | compose pulling something other than what was approved; rolls back |

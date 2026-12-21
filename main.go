@@ -37,6 +37,9 @@ func main() {
 		selfcheckCmd()
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "self-update" {
+		os.Exit(runSelfUpdate())
+	}
 	if len(os.Args) > 1 && os.Args[1] == "control" {
 		controlCmd() // Mr-DNA Control: the fleet page (no Docker socket)
 		return
@@ -93,6 +96,10 @@ func main() {
 	} else {
 		log.Printf("discord not configured (DISCORD_BOT_TOKEN unset): web UI only")
 	}
+
+	// Finish recording a self-update the previous Mr-DNA handed to a helper
+	// (after Discord is up, so the result is announced).
+	go app.resumeSelfUpdates(ctx)
 
 	// Fleet (optional): also report to Mr-DNA Control. Without
 	// MRDNA_CONTROL_URL this host runs standalone, exactly as before.

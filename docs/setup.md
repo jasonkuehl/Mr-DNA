@@ -177,8 +177,9 @@ start-up ("restored N container settings" in the log), so your policies survive 
 
 ## Upgrading Mr-DNA
 
-Mr-DNA watches its own container with the `notify` policy: it tells you about new versions but
-never replaces itself mid-run. To upgrade:
+Mr-DNA watches its own container like any other (the example compose file gives it `notify`):
+press **Update** on its update and it upgrades itself through a short-lived helper container
+([how](how-it-works.md#updating-mr-dna-itself)). Or by hand:
 
 ```bash
 docker compose pull && docker compose up -d
