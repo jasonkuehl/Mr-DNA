@@ -8,6 +8,32 @@ PR title says `#minor` or `#major`). Its notes are on the
 [releases page](https://github.com/jasonkuehl/Mr-DNA/releases): the PR's description, or a
 section here when a PR adds one for its version.
 
+## [0.3.0] - 2026-12-21
+
+### Changed
+
+- **The cooldown counts from the version's release**, the build time recorded in the image, not
+  from when Mr-DNA first saw it. A version released 10 days ago applies as soon as it's found;
+  one built an hour ago still waits the full cooldown. A build time later than "first seen", or
+  a placeholder like 1970, falls back to first seen. `MRDNA_COOLDOWN_FROM=seen` keeps the old
+  behaviour. Updates already open pick up their release time at the next check.
+- **`notify` no longer means "no buttons"**: it still never applies anything by itself, but
+  **Update** (or Approve) in the web UI, Control and Discord now applies it when you press it.
+
+### Added
+
+- **Mr-DNA updates itself.** Its own container no longer has to be `notify`: a short-lived helper
+  container from the new image does the swap, health check and rollback, and the new Mr-DNA
+  records the result when it starts. `tests/self-update-e2e.sh` tests it against real Docker.
+
+### Fixed
+
+- Updating Control (or anything sharing Mr-DNA's image in the same compose project) recreated
+  the Mr-DNA agent too, from inside the agent: compose was killed halfway and left the agent
+  stopped, as a `<id>_mr-dna` container in "Created" state. That now goes through the helper.
+- A half-made `<id>_name` container left by an interrupted compose run no longer makes the next
+  update of that service wait for it and fail.
+
 ## [0.2.1] - 2026-12-21
 
 ### Changed

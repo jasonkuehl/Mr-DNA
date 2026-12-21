@@ -21,6 +21,14 @@ func (a *App) runApply(ctx context.Context, u *Update, by string) bool {
 	log.Printf("applying %s: %s (by %s)", u.Key, u.Label(), by)
 	status, detail := "applied", ""
 	logs, err := a.apply(ctx, u)
+	if errors.Is(err, errHandedOff) {
+		detail := selfUpdateMark + "a helper container is replacing Mr-DNA; the new Mr-DNA records the result when it starts"
+		_ = a.store.SetStatus(u.ID, "applying", detail, by)
+		u.Status, u.Detail, u.By = "applying", detail, by
+		a.store.AddEvent(u.Key, "info", fmt.Sprintf("%s: Mr-DNA is updating itself (helper container mr-dna-self-update-%d)", u.Label(), u.ID))
+		a.notifyResult(u, "")
+		return false
+	}
 	if err != nil {
 		var rb *rolledBack
 		switch {
@@ -120,9 +128,6 @@ func (a *App) apply(ctx context.Context, u *Update) (string, error) {
 	if t == nil {
 		return "", fmt.Errorf("%s is not running any more", u.Key)
 	}
-	if t.Self {
-		return "", errors.New("Mr-DNA can't replace its own container; run `docker compose pull && docker compose up -d` for it")
-	}
 	if t.Image != u.Image {
 		return "", fmt.Errorf("container now runs %s (was %s when checked); re-check first", t.Image, u.Image)
 	}
@@ -132,6 +137,18 @@ func (a *App) apply(ctx context.Context, u *Update) (string, error) {
 	}
 	if t.Compose != nil {
 		return a.applyCompose(ctx, t, ref, u)
+	}
+	if t.Self {
+		// Replacing our own container would kill this process halfway: a
+		// helper container does it instead (see selfupdate.go).
+		newImage, newTag := t.Image, ref.Ref.TagStr()
+		if u.Kind != "digest" {
+			newImage, newTag = ref.WithTag(u.ToTag), u.ToTag
+		}
+		if err := a.pullPinned(ctx, ref, u, newTag); err != nil {
+			return "", err
+		}
+		return "", a.handOff(ctx, ref, u, &selfPlan{ContainerID: t.ContainerID, NewImage: newImage})
 	}
 	return a.applyRecreate(ctx, t, ref, u)
 }
@@ -184,12 +201,30 @@ func (a *App) serviceContainers(ctx context.Context, project string, services []
 	}
 	var ids []string
 	for _, c := range list {
-		if c.Labels["com.docker.compose.project"] == project && want[c.Labels["com.docker.compose.service"]] {
+		if c.Labels["com.docker.compose.project"] == project && want[c.Labels["com.docker.compose.service"]] && !composeLeftover(c) {
 			ids = append(ids, c.ID)
 		}
 	}
 	return ids, nil
 }
+
+// composeLeftover reports a container compose created under a temporary
+// "<12 hex>_<name>" name during a recreate that never finished (the process
+// running compose died). It never starts, so waiting for it to be healthy
+// would fail the update.
+func composeLeftover(c ContainerSummary) bool {
+	if c.State == "running" {
+		return false
+	}
+	for _, n := range c.Names {
+		if leftoverName.MatchString(strings.TrimPrefix(n, "/")) {
+			return true
+		}
+	}
+	return false
+}
+
+var leftoverName = regexp.MustCompile(`^[0-9a-f]{12}_.`)
 
 func (a *App) waitAll(ctx context.Context, ids []string) (string, error) {
 	for _, id := range ids {
@@ -213,37 +248,27 @@ func (a *App) applyCompose(ctx context.Context, t *Target, ref ImageRef, u *Upda
 	}
 	// Every service in the project running this exact image moves together.
 	services := []string{ci.Service}
+	withSelf := t.Self
 	if list, err := a.docker.ListContainers(ctx, false); err == nil {
 		for _, c := range list {
 			if c.Labels["com.docker.compose.project"] == ci.Project && c.Image == t.Image {
 				if s := c.Labels["com.docker.compose.service"]; s != "" && !contains(services, s) {
 					services = append(services, s)
 				}
+				if a.isSelf(c.ID) {
+					withSelf = true
+				}
 			}
 		}
 	}
 	sort.Strings(services)
 
-	oldImageID := t.ImageID
 	backups := map[string][]byte{}
-	restoreFiles := func() error {
-		var errs []string
-		for f, b := range backups {
-			if err := os.WriteFile(f, b, 0); err != nil {
-				errs = append(errs, err.Error())
-			}
-		}
-		if len(errs) > 0 {
-			return errors.New(strings.Join(errs, "; "))
-		}
-		return nil
-	}
-
 	if u.Kind != "digest" {
 		newImage := ref.WithTag(u.ToTag)
 		n, err := rewriteComposeImage(ci.ConfigFiles, t.Image, newImage, backups)
 		if err != nil {
-			_ = restoreFiles()
+			_ = restoreFiles(backups)
 			return "", err
 		}
 		if n == 0 {
@@ -257,10 +282,38 @@ func (a *App) applyCompose(ctx context.Context, t *Target, ref ImageRef, u *Upda
 	if u.Kind != "digest" {
 		newTag = u.ToTag
 	}
-	err := a.pullPinned(ctx, ref, u, newTag)
-	if err == nil {
-		_, err = a.compose(ctx, ci, append([]string{"up", "-d", "--no-deps", "--pull", "never"}, services...)...)
+	if err := a.pullPinned(ctx, ref, u, newTag); err != nil {
+		if rerr := restoreFiles(backups); rerr != nil {
+			return "", fmt.Errorf("%v; restoring the compose files ALSO FAILED: %v", err, rerr)
+		}
+		return "", err
 	}
+	if withSelf {
+		// Mr-DNA itself is one of these services (same image, same project):
+		// recreating it from here would kill this process mid-update.
+		return "", a.handOff(ctx, ref, u, &selfPlan{Compose: ci, Services: services, OldImageID: t.ImageID, Backups: backups})
+	}
+	return a.composeSwap(ctx, ci, services, ref, u, t.ImageID, backups)
+}
+
+func restoreFiles(backups map[string][]byte) error {
+	var errs []string
+	for f, b := range backups {
+		if err := os.WriteFile(f, b, 0); err != nil {
+			errs = append(errs, err.Error())
+		}
+	}
+	if len(errs) > 0 {
+		return errors.New(strings.Join(errs, "; "))
+	}
+	return nil
+}
+
+// composeSwap brings services up on the already pulled and tagged image,
+// waits for health, verifies the digest, and rolls back on failure. Also run
+// by the self-update helper, so it uses only a.docker and a.cfg.
+func (a *App) composeSwap(ctx context.Context, ci *ComposeInfo, services []string, ref ImageRef, u *Update, oldImageID string, backups map[string][]byte) (string, error) {
+	_, err := a.compose(ctx, ci, append([]string{"up", "-d", "--no-deps", "--pull", "never"}, services...)...)
 	var logs string
 	if err == nil {
 		ids, lerr := a.serviceContainers(ctx, ci.Project, services)
@@ -278,12 +331,12 @@ func (a *App) applyCompose(ctx context.Context, t *Target, ref ImageRef, u *Upda
 	}
 
 	// ---- rollback ----
-	log.Printf("%s: update failed (%v), rolling back", t.Key, err)
+	log.Printf("%s/%s: update failed (%v), rolling back", ci.Project, ci.Service, err)
 	var rbErr error
 	if u.Kind == "digest" {
 		rbErr = a.docker.TagImage(ctx, oldImageID, ref.RepoForPull(), ref.Ref.TagStr())
 	} else {
-		rbErr = restoreFiles()
+		rbErr = restoreFiles(backups)
 	}
 	if rbErr == nil {
 		_, rbErr = a.compose(ctx, ci, append([]string{"up", "-d", "--no-deps", "--pull", "never"}, services...)...)
@@ -341,7 +394,13 @@ func (a *App) applyRecreate(ctx context.Context, t *Target, ref ImageRef, u *Upd
 	if err := a.pullPinned(ctx, ref, u, newTag); err != nil {
 		return "", err
 	}
-	old, err := a.docker.InspectContainer(ctx, t.ContainerID)
+	return a.recreateSwap(ctx, t.ContainerID, newImage, ref, u)
+}
+
+// recreateSwap replaces a plain container with one on newImage (already
+// pulled), rolling back on failure. Also run by the self-update helper.
+func (a *App) recreateSwap(ctx context.Context, containerID, newImage string, ref ImageRef, u *Update) (string, error) {
+	old, err := a.docker.InspectContainer(ctx, containerID)
 	if err != nil {
 		return "", err
 	}
@@ -392,7 +451,7 @@ func (a *App) applyRecreate(ctx context.Context, t *Target, ref ImageRef, u *Upd
 		return "", nil
 	}
 
-	log.Printf("%s: update failed (%v), rolling back", t.Key, err)
+	log.Printf("%s: update failed (%v), rolling back", name, err)
 	if newID != "" {
 		_ = a.docker.RemoveContainer(ctx, newID, true)
 	}

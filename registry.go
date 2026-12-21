@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -66,6 +67,20 @@ func (r *Registry) RemoteLabels(ctx context.Context, ref name.Reference) (map[st
 		return nil, err
 	}
 	return cf.Config.Labels, nil
+}
+
+// Created returns the build time recorded in ref's image config for our
+// platform (a manifest GET plus a small config blob GET).
+func (r *Registry) Created(ctx context.Context, ref name.Reference) (time.Time, error) {
+	img, err := remote.Image(ref, r.opts(ctx)...)
+	if err != nil {
+		return time.Time{}, err
+	}
+	cf, err := img.ConfigFile()
+	if err != nil {
+		return time.Time{}, err
+	}
+	return cf.Created.Time, nil
 }
 
 // Auth returns credentials for the engine's pull API (X-Registry-Auth).

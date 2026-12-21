@@ -141,9 +141,7 @@ services:
 
 | New version | Mr-DNA |
 |---|---|
-| anything | 📣 posts it with release notes, with no buttons. You update it yourself |
-
-Mr-DNA's own container always behaves like this: it never replaces itself.
+| anything | 📣 posts it with release notes. It never applies by itself: press **Update** when you're ready, or update it yourself |
 
 ### 6. Leave it alone
 

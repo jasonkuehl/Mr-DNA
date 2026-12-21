@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -57,6 +58,10 @@ type Target struct {
 }
 
 type App struct {
+	// handedOff: a helper container is replacing this Mr-DNA (selfupdate.go);
+	// start no other update in the seconds before it's stopped.
+	handedOff atomic.Bool
+
 	cfg     *Config
 	docker  *Docker
 	reg     *Registry
@@ -161,7 +166,7 @@ func (a *App) Discover(ctx context.Context) ([]*Target, error) {
 		if r, err := ParseImageRef(t.Image); err == nil {
 			t.Tag = r.Ref.TagStr()
 		}
-		t.Self = a.selfID != "" && (c.ID == a.selfID || strings.HasPrefix(c.ID, a.selfID))
+		t.Self = a.isSelf(c.ID)
 		a.resolvePolicy(t)
 		out = append(out, t)
 	}
@@ -221,9 +226,6 @@ func (a *App) resolvePolicy(t *Target) {
 		if d, err := parseCooldown(o.Cooldown); err == nil {
 			t.Cooldown, t.CooldownSrc = d, "override"
 		}
-	}
-	if t.Self && t.Policy != PolicyIgnore {
-		t.Policy, t.PolicySrc = PolicyNotify, "self"
 	}
 }
 
@@ -454,11 +456,54 @@ func (a *App) fillReady(u *Update) {
 	if t := a.target(u.Key); t != nil {
 		cd = t.Cooldown
 	}
+	u.ReadyAt = a.cooldownStart(u).Add(cd)
+}
+
+// releaseFloor: build times before this are placeholders (reproducible
+// builds stamp 1970 or 1980), not real release dates.
+var releaseFloor = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// cooldownStart is when u's cooldown clock started: when its image was
+// released (built), or when Mr-DNA first saw it if that's earlier, unknown or
+// MRDNA_COOLDOWN_FROM=seen. The build time is set by whoever pushed the
+// image, so it can only make the wait shorter than "since first seen", never
+// longer, and a build time in the future is ignored.
+func (a *App) cooldownStart(u *Update) time.Time {
 	first := u.FirstSeen
 	if first.IsZero() {
 		first = u.CreatedAt
 	}
-	u.ReadyAt = first.Add(cd)
+	if a.cfg.CooldownFrom == "seen" || u.ReleasedAt.Before(releaseFloor) || !u.ReleasedAt.Before(first) {
+		return first
+	}
+	return u.ReleasedAt
+}
+
+func releasedText(u *Update) string {
+	if u.ReleasedAt.Before(releaseFloor) {
+		return "release date unknown"
+	}
+	return "released " + u.ReleasedAt.Local().Format("Jan 2 15:04")
+}
+
+// releaseTime reads when digest (an update of t) was built; zero if unknown.
+func (a *App) releaseTime(ctx context.Context, t *Target, digest string) time.Time {
+	if a.reg == nil || digest == "" {
+		return time.Time{}
+	}
+	ref, err := ParseImageRef(t.Image)
+	if err != nil {
+		return time.Time{}
+	}
+	at, err := a.reg.Created(ctx, ref.Ref.Context().Digest(digest))
+	if err != nil {
+		log.Printf("%s: can't read the release time of %s (%v); the cooldown counts from now until it can", t.Key, shortDigest(digest), err)
+		return time.Time{}
+	}
+	if at.IsZero() {
+		at = time.Unix(0, 0) // no build time recorded: remember that, don't re-read
+	}
+	return at.UTC()
 }
 
 func (a *App) ready(u *Update) bool {
@@ -489,6 +534,9 @@ func (a *App) processDue(ctx context.Context, only map[string]bool) []string {
 	}
 	var done []string
 	for _, u := range due {
+		if a.handedOff.Load() {
+			break
+		}
 		if only != nil && !only[u.Key] {
 			continue
 		}
@@ -679,6 +727,11 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 		}
 		if ex, err := a.store.FindUpdate(t.Key, t.Image, u.ToTag, u.ToDigest, "pending", "approved", "notify", "failed", "rolled_back", "applying"); err == nil {
 			keep[ex.ID] = true
+			if ex.ReleasedAt.IsZero() { // row from before release-time cooldowns
+				if at := a.releaseTime(ctx, t, ex.ToDigest); !at.IsZero() {
+					_ = a.store.SetReleased(ex.ID, at)
+				}
+			}
 			continue // already known, already notified
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			log.Printf("find update: %v", err)
@@ -690,6 +743,7 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 			}
 			a.attachNotes(ctx, t, u, img.Config.Labels)
 		}
+		u.ReleasedAt = a.releaseTime(ctx, t, u.ToDigest)
 		switch {
 		case o.auto:
 			u.Status = "pending"
@@ -704,8 +758,8 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 		}
 		keep[u.ID] = true
 		a.fillReady(u)
-		a.store.AddEvent(t.Key, "info", fmt.Sprintf("%s update found: %s (digest %s, cooldown until %s)",
-			u.Kind, u.Label(), shortDigest(u.ToDigest), u.ReadyAt.Local().Format("Jan 2 15:04")))
+		a.store.AddEvent(t.Key, "info", fmt.Sprintf("%s update found: %s (digest %s, %s, cooldown until %s)",
+			u.Kind, u.Label(), shortDigest(u.ToDigest), releasedText(u), u.ReadyAt.Local().Format("Jan 2 15:04")))
 		a.notifyNew(u, t)
 	}
 	// Anything still open for this key that wasn't offered this time is stale:
@@ -779,12 +833,12 @@ var errNotPending = errors.New("that update isn't waiting for approval any more"
 // itself when the cooldown ends, unless now is set: that's the override, which
 // applies immediately (still pinned to the reviewed digest) and is recorded.
 func (a *App) Approve(id int64, by string, now bool) (string, error) {
+	if a.handedOff.Load() {
+		return "", errors.New("Mr-DNA is updating itself right now; try again in a minute")
+	}
 	u, err := a.store.GetUpdate(id)
 	if err != nil {
 		return "", err
-	}
-	if u.Status == "notify" {
-		return "", errors.New("this container is notify-only; change its policy to approve or auto to apply from here")
 	}
 	ready := a.ready(u)
 	if !ready && !now {

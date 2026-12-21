@@ -193,7 +193,7 @@ func (a *App) SelfCheck(ctx context.Context, targets []*Target) []Finding {
 	for _, n := range names {
 		s := stacks[n]
 		if !s.applying {
-			good++ // notify-only: Mr-DNA never touches the files
+			good++ // notify: nothing applies by itself; a click on a tag update says what's missing
 			continue
 		}
 		problem := false

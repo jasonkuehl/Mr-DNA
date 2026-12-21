@@ -31,6 +31,7 @@ Settings marked 🔑 are secrets. Each can also be read from a file with a `_FIL
 | `MRDNA_DEFAULT_AUTO_LEVEL` | `patch` | for `auto` containers without `mrdna.auto-level`: `digest` · `patch` · `minor` · `major` |
 | `MRDNA_LABEL_ENABLE` | `false` | `true` = only watch containers labelled `mrdna.enable=true` |
 | `MRDNA_COOLDOWN` | `7d` | how long a new version waits before it can apply ([details](how-it-works.md#cooldown-and-digest-pinning)) |
+| `MRDNA_COOLDOWN_FROM` | `release` | when the wait starts: `release` = the image's build time (never later than first seen) · `seen` = when Mr-DNA first saw it |
 
 ## Applying updates
 

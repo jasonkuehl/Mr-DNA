@@ -67,7 +67,7 @@
             <option value="">use label/default</option>
             <option value="auto" {{if eq $o.Policy "auto"}}selected{{end}}>auto: apply by itself</option>
             <option value="approve" {{if eq $o.Policy "approve"}}selected{{end}}>approve: ask me</option>
-            <option value="notify" {{if eq $o.Policy "notify"}}selected{{end}}>notify: tell me only</option>
+            <option value="notify" {{if eq $o.Policy "notify"}}selected{{end}}>notify: tell me; apply only when I press Update</option>
             <option value="ignore" {{if eq $o.Policy "ignore"}}selected{{end}}>ignore: don't check</option>
           </select>
         </label>
@@ -111,10 +111,10 @@
       {{template "kind" .Kind}} <a href="/update/{{.ID}}">{{.Label}}</a> <span class="pill p-{{slug .Status}}">{{status .Status}}</span>
       {{if cooling .ReadyAt}}<span class="pill p-cooldown" title="Cooldown ends {{when .ReadyAt}}">⏳ {{until .ReadyAt}}</span>{{end}}
       {{if and .Auto (eq .Status "pending")}}<span class="muted small">auto</span>{{end}}
-      {{if or (eq .Status "pending") (eq .Status "failed") (eq .Status "rolled_back")}}
+      {{if or (eq .Status "pending") (eq .Status "notify") (eq .Status "failed") (eq .Status "rolled_back")}}
       <span class="btns">
         <button class="btn sm go" data-post="/api/updates/{{.ID}}/approve" {{if $.ReadOnly}}disabled{{end}}
-          title="{{if cooling .ReadyAt}}Applies by itself when the cooldown ends{{end}}">{{if ne .Status "pending"}}Retry{{else if cooling .ReadyAt}}Approve ⏳{{else}}Approve{{end}}</button>
+          title="{{if cooling .ReadyAt}}Applies by itself when the cooldown ends{{end}}">{{if and (ne .Status "pending") (ne .Status "notify")}}Retry{{else if cooling .ReadyAt}}Approve ⏳{{else}}Update{{end}}</button>
         {{if cooling .ReadyAt}}<button class="btn sm warn" data-post="/api/updates/{{.ID}}/now" data-confirm="Update now, before the cooldown ends? This is recorded as an override." {{if $.ReadOnly}}disabled{{end}}>⚡ Update now</button>{{end}}
         <button class="btn sm" data-post="/api/updates/{{.ID}}/skip" {{if $.ReadOnly}}disabled{{end}}>Skip</button>
       </span>
@@ -124,8 +124,6 @@
         <button class="btn sm warn" data-post="/api/updates/{{.ID}}/now" data-confirm="Update now, before the cooldown ends? This is recorded as an override." {{if $.ReadOnly}}disabled{{end}}>⚡ Update now</button>
         <button class="btn sm" data-post="/api/updates/{{.ID}}/skip" {{if $.ReadOnly}}disabled{{end}}>Skip</button>
       </span>
-      {{else if eq .Status "notify"}}
-      <span class="btns"><button class="btn sm" data-post="/api/updates/{{.ID}}/skip" {{if $.ReadOnly}}disabled{{end}}>Skip</button></span>
       {{end}}
     </div>
     {{else}}<span class="muted">—</span>{{end}}

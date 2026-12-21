@@ -26,6 +26,7 @@ type Config struct {
 	Cleanup       bool
 	Platform      string
 	Cooldown      time.Duration // new releases wait this long before they can apply (override possible)
+	CooldownFrom  string        // release (image build time, default) | seen (when Mr-DNA first saw it)
 	SettingsFile  string        // JSON copy of UI settings + skipped versions
 
 	DiscordToken   string
@@ -191,6 +192,11 @@ func LoadConfig() (*Config, error) {
 	}
 	if c.Cooldown, err = parseCooldown(env("MRDNA_COOLDOWN", "7d")); err != nil {
 		return nil, fmt.Errorf("MRDNA_COOLDOWN: %w", err)
+	}
+	switch c.CooldownFrom = strings.ToLower(env("MRDNA_COOLDOWN_FROM", "release")); c.CooldownFrom {
+	case "release", "seen":
+	default:
+		return nil, fmt.Errorf("MRDNA_COOLDOWN_FROM must be release or seen, not %q", c.CooldownFrom)
 	}
 	c.SettingsFile = env("MRDNA_SETTINGS_FILE", filepath.Join(filepath.Dir(c.DBPath), "mrdna-settings.json"))
 	if strings.ContainsAny(c.HostName, "|") || c.HostName == "" {

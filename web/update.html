@@ -7,6 +7,7 @@
     <dt>Image</dt><dd><code>{{.U.Image}}</code></dd>
     {{if .U.FromDigest}}<dt>Current digest</dt><dd><code>{{short .U.FromDigest}}</code></dd>{{end}}
     {{if .U.ToDigest}}<dt>Pinned digest</dt><dd><code title="{{.U.ToDigest}}">{{short .U.ToDigest}}</code> <span class="muted small">only this exact image will be deployed</span></dd>{{end}}
+    <dt>Released</dt><dd>{{if released .U.ReleasedAt}}{{when .U.ReleasedAt}}{{else}}<span class="muted">unknown (no build time in the image)</span>{{end}}</dd>
     <dt>First seen</dt><dd>{{when .U.FirstSeen}}</dd>
     <dt>Cooldown</dt><dd>{{if cooling .U.ReadyAt}}⏳ ends {{when .U.ReadyAt}} (in {{until .U.ReadyAt}}){{else}}✅ ended {{when .U.ReadyAt}}{{end}}</dd>
     {{if .U.ApprovedBy}}<dt>Approved</dt><dd>by {{.U.ApprovedBy}} · {{when .U.ApprovedAt}}</dd>{{end}}
@@ -16,9 +17,9 @@
     {{if .U.Detail}}<dt>Detail</dt><dd class="detail">{{.U.Detail}}</dd>{{end}}
     {{if .U.NotesURL}}<dt>Source</dt><dd><a href="{{.U.NotesURL}}" rel="noopener noreferrer" target="_blank">{{.U.NotesURL}}</a></dd>{{end}}
   </dl>
-  {{if or (eq .U.Status "pending") (eq .U.Status "approved") (eq .U.Status "failed") (eq .U.Status "rolled_back")}}
+  {{if or (eq .U.Status "pending") (eq .U.Status "notify") (eq .U.Status "approved") (eq .U.Status "failed") (eq .U.Status "rolled_back")}}
   <div class="btns">
-    {{if ne .U.Status "approved"}}<button class="btn go" data-post="/api/updates/{{.U.ID}}/approve" {{if .ReadOnly}}disabled{{end}}>{{if ne .U.Status "pending"}}Retry update{{else if cooling .U.ReadyAt}}Approve (applies after cooldown){{else}}Approve update{{end}}</button>{{end}}
+    {{if ne .U.Status "approved"}}<button class="btn go" data-post="/api/updates/{{.U.ID}}/approve" {{if .ReadOnly}}disabled{{end}}>{{if and (ne .U.Status "pending") (ne .U.Status "notify")}}Retry update{{else if cooling .U.ReadyAt}}Approve (applies after cooldown){{else}}Update now{{end}}</button>{{end}}
     {{if cooling .U.ReadyAt}}<button class="btn warn" data-post="/api/updates/{{.U.ID}}/now" data-confirm="Update now, before the cooldown ends? This is recorded as an override." {{if .ReadOnly}}disabled{{end}}>⚡ Update now (override cooldown)</button>{{end}}
     {{if and (ne .U.Kind "major") (ne .U.Status "approved")}}<button class="btn" data-post="/api/updates/{{.U.ID}}/auto" {{if .ReadOnly}}disabled{{end}}>Approve + auto ≤ {{.U.Kind}} from now</button>{{end}}
     <button class="btn" data-post="/api/updates/{{.U.ID}}/skip" {{if .ReadOnly}}disabled{{end}}>Skip this version</button>

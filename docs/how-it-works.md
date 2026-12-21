@@ -19,13 +19,13 @@ updates whose cooldown has ended, so they don't wait for the next nightly check.
 1. List the running containers. Containers with the `ignore` policy are skipped.
 2. Ask each image's registry for the current tag's digest, and for newer tags of the same shape.
 3. Record each new version as an offer: the version, the digest the registry served (pinned),
-   *first seen = now*, and the release notes.
+   when that image was released (built), *first seen = now*, and the release notes.
 4. Post it to Discord and the web UI.
-5. Then, by policy: `notify` only tells you; `approve` waits for your click; `auto` (within its
-   level) queues it to apply by itself when the cooldown ends.
+5. Then, by policy: `notify` tells you and applies only if you press Update; `approve` waits for
+   your click; `auto` (within its level) queues it to apply by itself when the cooldown ends.
 
-A compose service counts once, however many replicas it has. Mr-DNA never offers to replace
-itself; its own container is always `notify`.
+A compose service counts once, however many replicas it has. Mr-DNA updates itself like any
+other container, through a helper container ([Updating Mr-DNA itself](#updating-mr-dna-itself)).
 
 ## How versions are compared
 
@@ -61,7 +61,7 @@ Each container's settings come from three places. Later ones win:
 |---|---|
 | `approve` (default) | every update is posted and waits for your click |
 | `auto` | updates up to `auto-level` apply by themselves (after the cooldown); bigger ones still ask |
-| `notify` | posted, never applied |
+| `notify` | posted, never applied by itself; **Update** applies it when you press it |
 | `ignore` | not checked at all |
 
 Auto levels, smallest to largest: `digest` < `patch` < `minor` < `major`.
@@ -87,7 +87,7 @@ Every offer is a row in Mr-DNA's database. The drawing shows the usual path; the
 | `applied` | deployed and healthy |
 | `rolled_back` | was unhealthy, so the old version was restored. **Retry** is available |
 | `failed` | an error stopped the update; the reason is shown. **Retry** is available |
-| `notify` | policy `notify`: for information only |
+| `notify` | policy `notify`: nothing happens unless you press **Update** (or Approve) |
 | `skipped` | you skipped this version |
 | `superseded` | replaced by a newer version, or retired because its tag was re-pushed |
 
@@ -102,8 +102,15 @@ version waits **7 days** before it can apply (`MRDNA_COOLDOWN`, per container wi
 
 ![Cooldown timeline: on day 0 the version appears and its digest is pinned; on day 2 you approve; on day 7 Mr-DNA checks the tag still points to the pinned digest, then deploys it, or retires it with a warning if the tag was re-pushed](img/cooldown.svg)
 
-The clock starts when Mr-DNA **first sees** the version. Registry timestamps are set by whoever
-pushed the image, so they aren't trusted.
+The clock starts when the version was **released**: the build time recorded in the image
+(`created`). A version that came out 10 days ago can apply as soon as Mr-DNA finds it; one built an
+hour ago waits 7 days. The update page shows both dates.
+
+That build time is written by whoever built the image, so it is only trusted to make the wait
+*shorter* than "since Mr-DNA first saw it", never longer: a time in the future, or a placeholder
+like 1970 (reproducible builds), falls back to *first seen*. Someone who can push to the image's
+repository could back-date a poisoned build to skip the wait. If you'd rather not trust it at all,
+set `MRDNA_COOLDOWN_FROM=seen` to count from when Mr-DNA first saw the version.
 
 - **⚡ Update now** is the override: it applies immediately, still deploying the pinned digest, and
   is recorded on the update and in the log as `COOLDOWN OVERRIDE`, with who pressed it.
@@ -140,6 +147,24 @@ the edit shows up as an uncommitted change.
 **Healthy** means the container's healthcheck reports `healthy` within `MRDNA_HEALTH_TIMEOUT`
 (default 3 minutes). Without a healthcheck: it stays running without restarts for
 `MRDNA_STABLE_FOR` (default 20 seconds).
+
+
+## Updating Mr-DNA itself
+
+A container can't replace itself: stopping it kills the process doing the update halfway. So for
+its own update (or one that moves it along, like Control in the same compose project with the
+same image), Mr-DNA:
+
+1. pulls the pinned digest and tags it, as for any update;
+2. starts a short-lived helper container `mr-dna-self-update-<id>` from that **new** image, with
+   the same Docker access, mounts and user, no ports, and no restart;
+3. the helper runs the same steps as any update (compose up or recreate, health check, digest
+   check, rollback) and prints its result;
+4. the new Mr-DNA (or the old one, after a rollback) reads that result when it starts, records it
+   on the update, and removes the helper.
+
+While that runs, the update shows as *applying*. If the helper is gone before Mr-DNA can read it,
+the update is marked applied if Mr-DNA now runs the pinned digest, and failed otherwise.
 
 ## Rollback
 

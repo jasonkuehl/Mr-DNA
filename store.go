@@ -22,15 +22,18 @@ type Update struct {
 	Kind       string // digest | patch | minor | major
 	Status     string // pending | approved | applying | applied | failed | rolled_back | skipped | superseded | notify
 	Auto       bool
-	// Supply chain: the cooldown clock starts when Mr-DNA first saw ToDigest
-	// (registry timestamps can be faked); ToDigest is what gets deployed.
+	// Supply chain: the cooldown clock starts when ToDigest was released (its
+	// image's build time, never later than FirstSeen), or with
+	// MRDNA_COOLDOWN_FROM=seen when Mr-DNA first saw it. ToDigest is what
+	// gets deployed.
 	FirstSeen      time.Time
+	ReleasedAt     time.Time // image config "created"; zero = not read yet
 	ApprovedBy     string
 	ApprovedAt     time.Time
 	Override       bool   // applied before its cooldown ended
 	DeployedDigest string // digest verified on the running container
 
-	ReadyAt    time.Time // computed (not stored): FirstSeen + the container's cooldown
+	ReadyAt    time.Time // computed (not stored): release (or first seen) + the container's cooldown
 	Notes      string
 	NotesURL   string
 	DiscordMsg string
@@ -114,24 +117,27 @@ CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT 
 		_, _ = db.Exec(`ALTER TABLE overrides ADD COLUMN ` + col + ` TEXT NOT NULL DEFAULT ''`)
 	}
 	for _, col := range []string{"first_seen TEXT NOT NULL DEFAULT ''", "approved_by TEXT NOT NULL DEFAULT ''",
-		"approved_at TEXT NOT NULL DEFAULT ''", "override INTEGER NOT NULL DEFAULT 0", "deployed_digest TEXT NOT NULL DEFAULT ''"} {
+		"approved_at TEXT NOT NULL DEFAULT ''", "override INTEGER NOT NULL DEFAULT 0", "deployed_digest TEXT NOT NULL DEFAULT ''",
+		"released_at TEXT NOT NULL DEFAULT ''"} {
 		_, _ = db.Exec(`ALTER TABLE updates ADD COLUMN ` + col)
 	}
 	_, _ = db.Exec(`UPDATE updates SET first_seen=created_at WHERE first_seen=''`)
 	// Anything left "applying" was interrupted by a restart mid-update.
-	_, _ = db.Exec(`UPDATE updates SET status='failed', detail='interrupted: Mr-DNA restarted during the update' WHERE status='applying'`)
+	// Self-updates are the exception: a helper container finishes those and
+	// the new Mr-DNA reads its result (selfupdate.go).
+	_, _ = db.Exec(`UPDATE updates SET status='failed', detail='interrupted: Mr-DNA restarted during the update' WHERE status='applying' AND detail NOT LIKE ?`, selfUpdateMark+"%")
 	return &Store{db: db}, nil
 }
 
 const updCols = `id,key,container,image,from_tag,to_tag,from_digest,to_digest,kind,status,auto,notes,notes_url,discord_msg,detail,by,created_at,updated_at,
-first_seen,approved_by,approved_at,override,deployed_digest`
+first_seen,approved_by,approved_at,override,deployed_digest,released_at`
 
 func scanUpdate(row interface{ Scan(...any) error }) (*Update, error) {
 	u := &Update{}
-	var c, up, fs, aa string
+	var c, up, fs, aa, ra string
 	err := row.Scan(&u.ID, &u.Key, &u.Container, &u.Image, &u.FromTag, &u.ToTag, &u.FromDigest, &u.ToDigest,
 		&u.Kind, &u.Status, &u.Auto, &u.Notes, &u.NotesURL, &u.DiscordMsg, &u.Detail, &u.By, &c, &up,
-		&fs, &u.ApprovedBy, &aa, &u.Override, &u.DeployedDigest)
+		&fs, &u.ApprovedBy, &aa, &u.Override, &u.DeployedDigest, &ra)
 	if err != nil {
 		return nil, err
 	}
@@ -139,19 +145,34 @@ func scanUpdate(row interface{ Scan(...any) error }) (*Update, error) {
 	u.UpdatedAt, _ = time.Parse(time.RFC3339, up)
 	u.FirstSeen, _ = time.Parse(time.RFC3339, fs)
 	u.ApprovedAt, _ = time.Parse(time.RFC3339, aa)
+	u.ReleasedAt, _ = time.Parse(time.RFC3339, ra)
 	return u, nil
 }
 
 func now() string { return time.Now().UTC().Format(time.RFC3339) }
+
+// fmtTime stores a zero time as "" (not read yet).
+func fmtTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+// SetReleased records when u's image was built (see Update.ReleasedAt).
+func (s *Store) SetReleased(id int64, at time.Time) error {
+	_, err := s.db.Exec(`UPDATE updates SET released_at=? WHERE id=?`, fmtTime(at), id)
+	return err
+}
 
 func (s *Store) InsertUpdate(u *Update) error {
 	t := now()
 	if u.FirstSeen.IsZero() {
 		u.FirstSeen = time.Now().UTC()
 	}
-	res, err := s.db.Exec(`INSERT INTO updates(key,container,image,from_tag,to_tag,from_digest,to_digest,kind,status,auto,notes,notes_url,detail,by,created_at,updated_at,first_seen)
-VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, u.Key, u.Container, u.Image, u.FromTag, u.ToTag, u.FromDigest, u.ToDigest,
-		u.Kind, u.Status, u.Auto, u.Notes, u.NotesURL, u.Detail, u.By, t, t, u.FirstSeen.Format(time.RFC3339))
+	res, err := s.db.Exec(`INSERT INTO updates(key,container,image,from_tag,to_tag,from_digest,to_digest,kind,status,auto,notes,notes_url,detail,by,created_at,updated_at,first_seen,released_at)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, u.Key, u.Container, u.Image, u.FromTag, u.ToTag, u.FromDigest, u.ToDigest,
+		u.Kind, u.Status, u.Auto, u.Notes, u.NotesURL, u.Detail, u.By, t, t, u.FirstSeen.Format(time.RFC3339), fmtTime(u.ReleasedAt))
 	if err != nil {
 		return err
 	}
@@ -177,7 +198,7 @@ func (s *Store) ClaimForApply(id int64, by string, override bool) (bool, error) 
   approved_by=CASE WHEN approved_by='' THEN ? ELSE approved_by END,
   approved_at=CASE WHEN approved_at='' THEN ? ELSE approved_at END,
   override=?
-WHERE id=? AND status IN ('pending','approved','failed','rolled_back')`,
+WHERE id=? AND status IN ('pending','approved','notify','failed','rolled_back')`,
 		by, now(), by, now(), override, id)
 	if err != nil {
 		return false, err
@@ -189,7 +210,7 @@ WHERE id=? AND status IN ('pending','approved','failed','rolled_back')`,
 // MarkApproved queues an update to apply once its cooldown ends.
 func (s *Store) MarkApproved(id int64, by string) (bool, error) {
 	res, err := s.db.Exec(`UPDATE updates SET status='approved', approved_by=?, approved_at=?, by=?, detail='', updated_at=?
-WHERE id=? AND status IN ('pending','failed','rolled_back')`, by, now(), by, now(), id)
+WHERE id=? AND status IN ('pending','notify','failed','rolled_back')`, by, now(), by, now(), id)
 	if err != nil {
 		return false, err
 	}
