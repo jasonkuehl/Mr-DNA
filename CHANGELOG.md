@@ -3,7 +3,12 @@
 All notable changes to Mr-DNA. Versions follow [semantic versioning](https://semver.org/);
 before 1.0, a minor version may change settings or behaviour.
 
-## [Unreleased]
+**From 0.2.1 on, every merged pull request is its own release** (a patch version unless the
+PR title says `#minor` or `#major`). Its notes are on the
+[releases page](https://github.com/jasonkuehl/Mr-DNA/releases): the PR's description, or a
+section here when a PR adds one for its version.
+
+## [0.2.1] - 2026-12-21
 
 ### Changed
 - **Containers are re-read every 2 minutes** between checks (from Docker only, no registry calls),
@@ -14,6 +19,9 @@ before 1.0, a minor version may change settings or behaviour.
   read-only stacks no longer show an error for them. The message names the containers affected and
   explains read-only mounts and rootless Docker.
 - **"unable to open database file"** now says who owns the data folder and who Mr-DNA runs as.
+
+### Added
+- **Automatic releases:** every merged pull request is tagged with the next version and released.
 
 ### Fixed
 - **Updates for removed containers are closed.** When a container is deleted (or stops being

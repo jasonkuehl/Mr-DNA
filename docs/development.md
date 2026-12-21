@@ -61,16 +61,21 @@ docker buildx imagetools inspect alpine:3.24 | grep -m1 Digest
 
 ## Releasing
 
-1. Add a `## [X.Y.Z] - YYYY-MM-DD` section at the top of [CHANGELOG.md](../CHANGELOG.md) and
-   commit it to `main`.
-2. Tag that commit and push the tag:
-   ```bash
-   git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z
-   ```
-3. CI publishes the images `:X.Y.Z` and `:X.Y` (not `:latest`, which follows `main`) and creates
-   the Gitea release with that changelog section as its notes. It fails if the section is missing.
-4. Gitea is the source of truth; a daily sync job copies the tag and the release to GitHub after a
+Every pull request merged into `main` is released; nobody tags by hand.
+
+1. On merge, [auto-tag.yml](../.gitea/workflows/auto-tag.yml) tags the merge commit with the next
+   version: patch by default, minor with `#minor` in the PR title, major with `#major`. Direct
+   pushes to `main` aren't tagged. It uses a fork of
+   [RueLaLa/auto-tagger](https://github.com/RueLaLa/auto-tagger) that also runs on Gitea.
+2. The tag runs CI, which publishes the images `:X.Y.Z` and `:X.Y` (not `:latest`, which follows
+   `main`) and creates the release. Its notes are the `## [X.Y.Z]` section of
+   [CHANGELOG.md](../CHANGELOG.md) if the PR added one, otherwise the PR's title and description.
+   So write the PR description for people reading the release.
+3. Gitea is the source of truth; a daily sync job copies the tag and the release to GitHub after a
    secret scan, and the images to GHCR after a vulnerability and secret scan.
+
+The tag is pushed with a personal access token (Actions secret `TAG_TOKEN`, repository write):
+Gitea doesn't start workflows for pushes made with the job token, so CI would never see the tag.
 
 ## Before a pull request
 

@@ -7,8 +7,8 @@
 # Pushes git.yolo.fail/invader/mr-dna:latest and :<sha> (linux/amd64 + linux/arm64)
 # on pushes to main, the weekly schedule and manual runs.
 # A pushed tag vX.Y.Z publishes :X.Y.Z and :X.Y instead of :latest, and creates the
-# Gitea release with that version's section of CHANGELOG.md as its notes
-# (invader/github-sync then copies the tag and the release to GitHub).
+# Gitea release (invader/github-sync then copies the tag and the release to GitHub).
+# Tags come from auto-tag.yml: every merged pull request is a release.
 # Needs the user-level Actions secret REGISTRY_TOKEN (package-only personal
 # access token): Gitea 1.27's registry rejects the job token.
 name: CI
@@ -162,8 +162,10 @@ jobs:
             *)   echo "::error::Linking $name to $repo failed (HTTP $code)"; exit 1 ;;
           esac
 
-      # Release notes = this version's section of CHANGELOG.md ("## [X.Y.Z] - date" up to
-      # the next "## "). The job token can create releases in its own repository.
+      # Release notes: this version's section of CHANGELOG.md ("## [X.Y.Z] - date" up to the
+      # next "## ") when there is one; otherwise the merged pull request's title and
+      # description (its number is the "(#N)" in the merge commit message); otherwise the
+      # commit message. The job token can read pull requests and create releases here.
       - name: Create the Gitea release
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
@@ -173,8 +175,18 @@ jobs:
           notes=$(awk -v v="$version" '
             /^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
             found' CHANGELOG.md)
+          subject=$(git log -1 --format=%s "$GITHUB_SHA")
+          pr=$(grep -oE '\(#[0-9]+\)' <<<"$subject" | tail -n1 | tr -dc '0-9' || true)
+          if [ -z "${notes//[[:space:]]/}" ] && [ -n "$pr" ]; then
+            if curl -sf -H "Authorization: token $TOKEN" -o /tmp/pr.json \
+                "${{ github.api_url }}/repos/${{ github.repository }}/pulls/$pr"; then
+              notes=$(jq -r --arg url "${{ github.server_url }}/${{ github.repository }}/pulls/$pr" \
+                '"**\(.title | gsub(" *#(major|minor|patch)\\b"; ""))** ([#\(.number)](\($url)))\n\n\(.body // "")"' /tmp/pr.json |
+                grep -v 'Generated with \[Claude Code\]' || true)
+            fi
+          fi
           if [ -z "${notes//[[:space:]]/}" ]; then
-            echo "::error::CHANGELOG.md has no '## [$version]' section"; exit 1
+            notes=$(git log -1 --format=%B "$GITHUB_SHA")
           fi
           body=$(jq -n --arg tag "$GITHUB_REF_NAME" --arg notes "$notes" \
             '{tag_name: $tag, name: $tag, body: $notes, draft: false, prerelease: false}')

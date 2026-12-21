@@ -1,0 +1,52 @@
+# Every pull request merged into main becomes its own release: this tags the merge
+# commit with the next version, and the tag starts CI's release (versioned images +
+# Gitea release; invader/github-sync then copies it to GitHub).
+#
+#   patch (0.2.1 -> 0.2.2)   by default
+#   minor (0.2.1 -> 0.3.0)   put #minor in the PR title
+#   major (0.2.1 -> 1.0.0)   put #major in the PR title
+#
+# Direct pushes to main (not a merged PR) aren't tagged.
+#
+# Needs the user-level Actions secret TAG_TOKEN: a personal access token with
+# repository write access. Gitea doesn't start workflows for anything the job token
+# pushes, so a tag pushed with it would never build a release.
+name: Auto tag
+
+on:
+  push:
+    branches: [main]
+
+# Two quick merges must not both claim the same version: tag one at a time.
+concurrency:
+  group: auto-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check TAG_TOKEN is set
+        env:
+          TAG_TOKEN: ${{ secrets.TAG_TOKEN }}
+        run: |
+          if [ -z "$TAG_TOKEN" ]; then
+            echo "::error::Add a user-level Actions secret TAG_TOKEN (personal access token, repository: read and write). See the comment at the top of this file."
+            exit 1
+          fi
+
+      # No stored credentials: the job token would otherwise be sent with the tag push,
+      # and Gitea ignores pushes by the job token.
+      - name: Checkout
+        uses: https://git.yolo.fail/actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # invader/auto-tagger: RueLaLa/auto-tagger made to work on Gitea. Pinned to a commit.
+      - name: Tag the merge
+        uses: https://git.yolo.fail/invader/auto-tagger@11be839e466693d958293bb102aaec683b66b9f7
+        env:
+          GITHUB_TOKEN: ${{ secrets.TAG_TOKEN }}
+          ONLY_PR_MERGES: 'true'
