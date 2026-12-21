@@ -10,7 +10,8 @@
 #
 # Needs the user-level Actions secret TAG_TOKEN: a personal access token with
 # repository write access. Gitea doesn't start workflows for anything the job token
-# pushes, so a tag pushed with it would never build a release.
+# pushes, so a tag pushed with it would never build a release. The "tagged as" comment
+# on the PR is posted with the job token (a PR comment needs the issue scope).
 name: Auto tag
 
 on:
@@ -21,6 +22,11 @@ on:
 concurrency:
   group: auto-tag
   cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
 
 jobs:
   tag:
@@ -46,7 +52,8 @@ jobs:
 
       # invader/auto-tagger: RueLaLa/auto-tagger made to work on Gitea. Pinned to a commit.
       - name: Tag the merge
-        uses: https://git.yolo.fail/invader/auto-tagger@11be839e466693d958293bb102aaec683b66b9f7
+        uses: https://git.yolo.fail/invader/auto-tagger@f85f9bd0de7b3cdd8c4dd4ca7bcdc78ac1d5533e
         env:
           GITHUB_TOKEN: ${{ secrets.TAG_TOKEN }}
+          COMMENT_TOKEN: ${{ github.token }}
           ONLY_PR_MERGES: 'true'
