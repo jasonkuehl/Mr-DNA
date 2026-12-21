@@ -175,11 +175,14 @@ func (d *Docker) json(ctx context.Context, method, path string, q url.Values, bo
 // ---- types (only the fields Mr-DNA reads) ----
 
 type ContainerSummary struct {
-	ID     string            `json:"Id"`
-	Names  []string          `json:"Names"`
-	Image  string            `json:"Image"`
-	State  string            `json:"State"`
-	Labels map[string]string `json:"Labels"`
+	ID         string            `json:"Id"`
+	Names      []string          `json:"Names"`
+	Image      string            `json:"Image"`
+	State      string            `json:"State"`
+	Labels     map[string]string `json:"Labels"`
+	HostConfig struct {
+		NetworkMode string `json:"NetworkMode"`
+	} `json:"HostConfig"`
 }
 
 type ContainerJSON struct {
