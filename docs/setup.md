@@ -186,7 +186,8 @@ docker compose pull && docker compose up -d
 
 To pin a version, set `MRDNA_IMAGE=ghcr.io/jasonkuehl/mr-dna:0.2.0` in `.env` (or `:0.2` for the
 newest 0.2.x). Mr-DNA still tells you when a newer version is out. Releases and their notes are
-on the [releases page](https://github.com/jasonkuehl/Mr-DNA/releases); [CHANGELOG.md](../CHANGELOG.md) has them all.
+on the [releases page](https://github.com/jasonkuehl/Mr-DNA/releases): every merged change is
+a release, usually a patch version. [CHANGELOG.md](../CHANGELOG.md) has the history up to 0.2.1.
 
 <details><summary>Upgrading an early install that used a named volume</summary>
 
