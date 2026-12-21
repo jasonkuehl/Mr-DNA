@@ -16,6 +16,9 @@ before 1.0, a minor version may change settings or behaviour.
 - **"unable to open database file"** now says who owns the data folder and who Mr-DNA runs as.
 
 ### Fixed
+- **Updates for removed containers are closed.** When a container is deleted (or stops being
+  watched), its open updates now close within a few minutes instead of staying in Open updates
+  (and in Control) forever. Stopped containers keep theirs.
 - **Control's database is `control.db`**, as documented (`MRDNA_CONTROL_DB` to choose another). In
   0.2.0 it was `mrdna.db`; a Control that already has hosts there keeps using it.
 - **Docs:** rootless Docker needs **no** `PUID`/`PGID` (the old advice made Mr-DNA unable to reach

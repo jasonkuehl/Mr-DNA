@@ -178,3 +178,66 @@ func TestDBHint(t *testing.T) {
 		t.Fatalf("no hint for a missing folder: %q", h)
 	}
 }
+
+func TestRefreshClosesUpdatesForGoneContainers(t *testing.T) {
+	stopped := map[string]any{"Id": "c2", "Names": []string{"/sleepy"}, "Image": "redis:7", "State": "exited", "Labels": map[string]string{}}
+	running := map[string]any{"Id": "c1", "Names": []string{"/web"}, "Image": "nginx:1.27", "State": "running", "Labels": map[string]string{}}
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/containers/json"):
+			list := []map[string]any{running}
+			if r.URL.Query().Get("all") == "1" {
+				list = append(list, stopped)
+			}
+			_ = json.NewEncoder(rw).Encode(list)
+		case strings.HasSuffix(r.URL.Path, "/containers/c1/json"):
+			_ = json.NewEncoder(rw).Encode(map[string]any{"Id": "c1", "Name": "/web", "Image": "sha256:aaa",
+				"Config": map[string]any{"Image": "nginx:1.27", "Labels": map[string]string{}}})
+		default:
+			_, _ = rw.Write([]byte(`{}`))
+		}
+	}))
+	defer srv.Close()
+	d, _ := NewDocker("tcp://" + strings.TrimPrefix(srv.URL, "http://"))
+	dir := t.TempDir()
+	st, err := OpenStore(filepath.Join(dir, "m.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &App{cfg: &Config{DefaultPolicy: PolicyNotify, DefaultAuto: LevelPatch, SettingsFile: filepath.Join(dir, "s.json")},
+		docker: d, store: st, lastErr: map[string]string{}}
+	ins := func(key, img, status string) *Update {
+		u := &Update{Key: key, Container: key, Image: img, FromTag: "1", ToTag: "2", Kind: "major", Status: status}
+		if err := st.InsertUpdate(u); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	web, sleepy := ins("web", "nginx:1", "notify"), ins("sleepy", "redis:1", "notify")
+	gone, busy := ins("arr/recyclarr", "recyclarr:7", "notify"), ins("arr/old", "x:1", "applying")
+
+	old := goneGrace
+	goneGrace = 0
+	defer func() { goneGrace = old }()
+	ctx := context.Background()
+	a.Refresh(ctx) // first sighting of the gap: grace starts
+	if u, _ := st.GetUpdate(gone.ID); u.Status != "notify" {
+		t.Fatalf("closed on first sighting: %q", u.Status)
+	}
+	a.Refresh(ctx)
+	for _, c := range []struct {
+		u    *Update
+		want string
+	}{{web, "notify"}, {sleepy, "notify"}, {gone, "superseded"}, {busy, "applying"}} {
+		u, err := st.GetUpdate(c.u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Status != c.want {
+			t.Errorf("%s: status %q, want %q", u.Key, u.Status, c.want)
+		}
+	}
+	if open, _ := st.OpenUpdates(""); len(open) != 3 {
+		t.Errorf("open updates: %d, want 3", len(open))
+	}
+}

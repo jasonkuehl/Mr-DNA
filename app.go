@@ -67,6 +67,8 @@ type App struct {
 
 	opMu sync.Mutex // one check or apply at a time per host
 
+	goneSince map[string]time.Time // key -> first time its container was missing (guarded by opMu)
+
 	mu        sync.RWMutex
 	targets   []*Target
 	lastCheck time.Time
@@ -308,7 +310,72 @@ func (a *App) Refresh(ctx context.Context) {
 	}
 	a.targets = targets
 	a.mu.Unlock()
+	a.closeGone(ctx, targets)
 	a.RunSelfCheck(ctx, targets)
+}
+
+// goneGrace is how long a container must stay missing before its open updates
+// are closed, so a container caught mid-recreate isn't mistaken for a removed one.
+var goneGrace = time.Minute
+
+// closeGone closes open updates whose container no longer exists, or is no
+// longer watched (label removed, mrdna.enable=false). Stopped containers keep
+// theirs. Caller holds opMu; targets is a fresh Discover.
+func (a *App) closeGone(ctx context.Context, targets []*Target) {
+	present := map[string]bool{}
+	for _, t := range targets {
+		present[t.Key] = true
+	}
+	all, err := a.docker.ListContainers(ctx, true)
+	if err != nil {
+		return // can't tell what's gone: change nothing
+	}
+	for _, c := range all {
+		if c.State == "running" {
+			continue // running ones are in targets, unless they're not watched
+		}
+		lb := c.Labels
+		if lb[LabelEnable] == "false" || (a.cfg.LabelEnable && lb[LabelEnable] != "true") {
+			continue
+		}
+		if p, s := lb["com.docker.compose.project"], lb["com.docker.compose.service"]; p != "" && s != "" {
+			present[p+"/"+s] = true
+		}
+		for _, n := range c.Names {
+			present[short(n)] = true
+		}
+	}
+	open, err := a.store.OpenUpdates("")
+	if err != nil {
+		return
+	}
+	if a.goneSince == nil {
+		a.goneSince = map[string]time.Time{}
+	}
+	now := time.Now()
+	missing := map[string]bool{}
+	for _, u := range open {
+		if present[u.Key] || u.Status == "applying" {
+			continue
+		}
+		missing[u.Key] = true
+		first, ok := a.goneSince[u.Key]
+		if !ok {
+			a.goneSince[u.Key] = now
+			continue
+		}
+		if now.Sub(first) < goneGrace {
+			continue
+		}
+		msg := "closed: the container is gone (or no longer watched)"
+		_ = a.store.SetStatus(u.ID, "superseded", msg, "")
+		a.store.AddEvent(u.Key, "info", fmt.Sprintf("%s %s: %s", u.Kind, u.Label(), msg))
+	}
+	for k := range a.goneSince {
+		if !missing[k] {
+			delete(a.goneSince, k)
+		}
+	}
 }
 
 func patternString(r *regexp.Regexp) string {
@@ -346,6 +413,9 @@ func (a *App) checkPass(ctx context.Context, only map[string]bool) (int, []strin
 	a.mu.Lock()
 	a.targets = targets
 	a.mu.Unlock()
+	if only == nil {
+		a.closeGone(ctx, targets)
+	}
 
 	for _, t := range targets {
 		if only != nil && !only[t.Key] {
