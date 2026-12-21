@@ -193,6 +193,10 @@ func runSelfUpdate() int {
 	}
 	res := selfResult{Status: "applied"}
 	logs, err := doSelfUpdate(&p)
+	var warn *appliedWarning
+	if errors.As(err, &warn) {
+		res.Detail, err = warn.msg, nil
+	}
 	if err != nil {
 		var rb *rolledBack
 		res.Status = "failed"

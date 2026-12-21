@@ -29,6 +29,10 @@ func (a *App) runApply(ctx context.Context, u *Update, by string) bool {
 		a.notifyResult(u, "")
 		return false
 	}
+	var warn *appliedWarning
+	if errors.As(err, &warn) {
+		detail, err = warn.msg, nil
+	}
 	if err != nil {
 		var rb *rolledBack
 		switch {
@@ -46,6 +50,9 @@ func (a *App) runApply(ctx context.Context, u *Update, by string) bool {
 	}
 	u.Status, u.Detail, u.By = status, detail, by
 	lvl := map[string]string{"applied": "ok", "rolled_back": "warn", "failed": "error"}[status]
+	if warn != nil {
+		lvl = "warn"
+	}
 	a.store.AddEvent(u.Key, lvl, fmt.Sprintf("%s: %s %s", u.Label(), strings.ReplaceAll(status, "_", " "), detail))
 	log.Printf("%s %s: %s %s", u.Key, u.Label(), status, detail)
 	a.notifyResult(u, logs)
@@ -272,6 +279,10 @@ func (a *App) applyCompose(ctx context.Context, t *Target, ref ImageRef, u *Upda
 			return "", err
 		}
 		if n == 0 {
+			if other := composeImageFor(ci.ConfigFiles, ref.Ref.Context().RepositoryStr(), t.Image); other != "" {
+				return "", fmt.Errorf("the compose file now says `image: %s`, but %s still runs %s: the file was changed (git pull, Renovate) and never deployed. Run `docker compose up -d %s` to apply what the file says; Mr-DNA then offers updates from there",
+					other, t.Name, t.Image, ci.Service)
+			}
 			return "", fmt.Errorf("no literal `image: %s` line in %s (set via a variable?): update it by hand, or put the tag in the compose file", t.Image, strings.Join(ci.ConfigFiles, ", "))
 		}
 	}
@@ -313,6 +324,14 @@ func restoreFiles(backups map[string][]byte) error {
 // waits for health, verifies the digest, and rolls back on failure. Also run
 // by the self-update helper, so it uses only a.docker and a.cfg.
 func (a *App) composeSwap(ctx context.Context, ci *ComposeInfo, services []string, ref ImageRef, u *Update, oldImageID string, backups map[string][]byte) (string, error) {
+	// Containers sharing these services' network must follow them.
+	oldIDs, _ := a.serviceContainers(ctx, ci.Project, services)
+	skip := map[string]bool{}
+	for _, id := range oldIDs {
+		skip[id] = true
+	}
+	deps := a.netDependents(ctx, oldIDs, skip)
+
 	_, err := a.compose(ctx, ci, append([]string{"up", "-d", "--no-deps", "--pull", "never"}, services...)...)
 	var logs string
 	if err == nil {
@@ -327,11 +346,19 @@ func (a *App) composeSwap(ctx context.Context, ci *ComposeInfo, services []strin
 		if a.cfg.Cleanup && oldImageID != "" {
 			_ = a.docker.RemoveImage(ctx, oldImageID) // fails harmlessly if still used
 		}
+		if rerr := a.relink(ctx, deps); rerr != nil {
+			return "", &appliedWarning{"updated, but " + relinkNote(deps, rerr)}
+		}
 		return "", nil
 	}
 
 	// ---- rollback ----
 	log.Printf("%s/%s: update failed (%v), rolling back", ci.Project, ci.Service, err)
+	defer func() {
+		if rerr := a.relink(ctx, deps); rerr != nil {
+			log.Printf("%s/%s: after the rollback, %s", ci.Project, ci.Service, relinkNote(deps, rerr))
+		}
+	}()
 	var rbErr error
 	if u.Kind == "digest" {
 		rbErr = a.docker.TagImage(ctx, oldImageID, ref.RepoForPull(), ref.Ref.TagStr())
@@ -356,6 +383,28 @@ func contains(xs []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// composeImageFor returns another `image:` value in files for the same
+// repository as running (e.g. traefik:v3.6 while traefik:v3.5 runs), or "".
+func composeImageFor(files []string, repo, running string) string {
+	re := regexp.MustCompile(`(?m)^\s*(?:-\s+)?image:\s*["']?([^"'\s#]+)`)
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		for _, m := range re.FindAllSubmatch(b, -1) {
+			img := string(m[1])
+			if img == running {
+				continue
+			}
+			if r, err := ParseImageRef(img); err == nil && r.Ref.Context().RepositoryStr() == repo {
+				return img
+			}
+		}
+	}
+	return ""
 }
 
 // rewriteComposeImage replaces `image: old` with `image: new` (keeping quotes
@@ -415,6 +464,7 @@ func (a *App) recreateSwap(ctx context.Context, containerID, newImage string, re
 
 	name := short(old.Name)
 	parked := name + "-mrdna-old"
+	deps := a.netDependents(ctx, []string{old.ID}, nil)
 	if err := a.docker.StopContainer(ctx, old.ID); err != nil {
 		return "", fmt.Errorf("stopping old container: %w", err)
 	}
@@ -448,6 +498,9 @@ func (a *App) recreateSwap(ctx context.Context, containerID, newImage string, re
 		if a.cfg.Cleanup {
 			_ = a.docker.RemoveImage(ctx, old.Image)
 		}
+		if rerr := a.relink(ctx, deps); rerr != nil {
+			return "", &appliedWarning{"updated, but " + relinkNote(deps, rerr)}
+		}
 		return "", nil
 	}
 
@@ -455,7 +508,12 @@ func (a *App) recreateSwap(ctx context.Context, containerID, newImage string, re
 	if newID != "" {
 		_ = a.docker.RemoveContainer(ctx, newID, true)
 	}
-	return logs, &rolledBack{cause: err, rollback: restoreOld()}
+	rb := restoreOld()
+	// The restored container got a fresh namespace when it restarted.
+	if rerr := a.relink(ctx, deps); rerr != nil {
+		log.Printf("%s: after the rollback, %s", name, relinkNote(deps, rerr))
+	}
+	return logs, &rolledBack{cause: err, rollback: rb}
 }
 
 // recreateBody builds a container-create request from an existing container,
@@ -537,6 +595,13 @@ func recreateBody(old *ContainerJSON, oldImg *ImageJSON, newImage string) (map[s
 	body["HostConfig"] = full["HostConfig"]
 
 	mode := old.HostConfig.NetworkMode
+	if strings.HasPrefix(mode, "container:") {
+		// Hostname etc. come from the namespace owner; the engine refuses them
+		// here ("conflicting options: hostname and the network mode").
+		for _, k := range []string{"Hostname", "Domainname", "ExposedPorts", "MacAddress"} {
+			delete(body, k)
+		}
+	}
 	if mode != "host" && mode != "none" && !strings.HasPrefix(mode, "container:") {
 		ns, _ := full["NetworkSettings"].(map[string]any)
 		nets, _ := ns["Networks"].(map[string]any)
