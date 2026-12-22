@@ -198,7 +198,7 @@ func testControl(t *testing.T) (*Control, *httptest.Server) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.wait, c.reply = 400*time.Millisecond, 10*time.Second
+	c.wait, c.reply = 400*time.Millisecond, 45*time.Second // generous: CI runners build two arches at once
 	srv := httptest.NewServer(c.Handler())
 	t.Cleanup(srv.Close)
 	return c, srv

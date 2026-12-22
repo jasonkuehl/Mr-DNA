@@ -23,7 +23,7 @@ MRDNA=mrdna-netns-e2e:test
 cleanup() {
   docker rm -f mrdna-netns-plain mrdna-netns-agent mrdna-netns-registry >/dev/null 2>&1 || true
   docker compose -p $P -f "$DIR/compose.yml" down -v -t 1 >/dev/null 2>&1 || true
-  docker rmi -f $VPN:latest netns-vpn-b $MRDNA >/dev/null 2>&1 || true
+  docker rmi -f $VPN:latest $VPN:v2 netns-vpn-b netns-vpn-c $MRDNA >/dev/null 2>&1 || true
   rm -rf "$DIR"
 }
 trap cleanup EXIT
@@ -83,4 +83,26 @@ for c in ${P}-app-1 mrdna-netns-plain; do
   has_net "$c" || fail "$c has no network after the update"
 done
 echo "ok: app (compose) and plain container recreated onto the new vpn, both have a network"
+
+# ---- the compose file now names another tag (a git pull nobody deployed) ----
+printf 'FROM busybox:1.37\nLABEL build=c\nCMD ["sleep","3600"]\n' | docker build -q -t netns-vpn-c - >/dev/null
+docker tag netns-vpn-c $VPN:v2 && docker push -q $VPN:v2 >/dev/null && docker rmi $VPN:v2 >/dev/null
+sed -i "s|image: $VPN:latest|image: $VPN:v2|" "$DIR/compose.yml" # Mr-DNA sees it read-only
+post /api/check
+id=
+for _ in $(seq 1 60); do id=$(sql "SELECT id FROM updates WHERE key='$P/vpn' AND kind='file' AND status='pending'" 2>/dev/null || true); [ -n "$id" ] && break; sleep 1; done
+[ -n "$id" ] || fail "compose file change not offered ($(sql "SELECT kind,status,to_tag FROM updates WHERE key='$P/vpn'"))"
+rel=$(sql "SELECT released_at FROM updates WHERE id=$id")
+[ -n "$rel" ] || fail "file update has no release time"
+echo "ok: compose file change offered as update #$id (latest → v2, released $rel)"
+post "/api/updates/$id/now"
+st=
+for _ in $(seq 1 90); do st=$(sql "SELECT status FROM updates WHERE id=$id" 2>/dev/null || true); [ "$st" = applied ] && break; sleep 2; done
+[ "$st" = applied ] || fail "file update not applied (status '$st': $(sql "SELECT detail FROM updates WHERE id=$id"))"
+new=$(docker compose -p $P -f "$DIR/compose.yml" ps -q vpn)
+[ "$(docker inspect -f '{{.Config.Image}}' "$new")" = "$VPN:v2" ] || fail "vpn doesn't run $VPN:v2"
+for c in ${P}-app-1 mrdna-netns-plain; do
+  has_net "$c" || fail "$c has no network after the file update"
+done
+echo "ok: vpn runs v2 as the file says, dependents still have a network"
 echo "PASS"

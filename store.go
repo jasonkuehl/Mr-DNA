@@ -55,6 +55,9 @@ func (u *Update) Label() string {
 	if u.Kind == "digest" {
 		return u.FromTag + " (new build " + shortDigest(u.ToDigest) + ")"
 	}
+	if u.Kind == KindFile {
+		return u.FromTag + " → " + u.ToTag + " (compose file)"
+	}
 	return u.FromTag + " → " + u.ToTag
 }
 

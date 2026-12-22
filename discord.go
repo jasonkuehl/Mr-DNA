@@ -170,7 +170,7 @@ func (d *Discord) buttons(u *Update) []discordgo.MessageComponent {
 			row = append(row, discordgo.Button{Label: "Update now", Style: discordgo.DangerButton, CustomID: d.cid("now", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "⚡"}})
 		}
 		row = append(row, discordgo.Button{Label: "Skip version", Style: discordgo.SecondaryButton, CustomID: d.cid("skip", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "⏭️"}})
-		if u.Kind != "major" && !u.Auto {
+		if u.Kind != "major" && u.Kind != KindFile && !u.Auto {
 			row = append(row, discordgo.Button{Label: "Approve + auto from now", Style: discordgo.PrimaryButton,
 				CustomID: d.cid("auto", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "🤖"}})
 		}

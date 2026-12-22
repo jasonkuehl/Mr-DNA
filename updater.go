@@ -271,6 +271,20 @@ func (a *App) applyCompose(ctx context.Context, t *Target, ref ImageRef, u *Upda
 	sort.Strings(services)
 
 	backups := map[string][]byte{}
+	if u.Kind == KindFile {
+		// The file already says the new image: pull it pinned, then compose up.
+		nref, err := ParseImageRef(fileImageRef(u))
+		if err != nil {
+			return "", err
+		}
+		if err := a.pullPinned(ctx, nref, u, nref.Ref.TagStr()); err != nil {
+			return "", err
+		}
+		if withSelf {
+			return "", a.handOff(ctx, nref, u, &selfPlan{Compose: ci, Services: services, OldImageID: t.ImageID})
+		}
+		return a.composeSwap(ctx, ci, services, nref, u, t.ImageID, nil)
+	}
 	if u.Kind != "digest" {
 		newImage := ref.WithTag(u.ToTag)
 		n, err := rewriteComposeImage(ci.ConfigFiles, t.Image, newImage, backups)
@@ -350,6 +364,15 @@ func (a *App) composeSwap(ctx context.Context, ci *ComposeInfo, services []strin
 			return "", &appliedWarning{"updated, but " + relinkNote(deps, rerr)}
 		}
 		return "", nil
+	}
+
+	if u.Kind == KindFile {
+		// No way back from here: the compose file itself names the new image.
+		if rerr := a.relink(ctx, deps); rerr != nil {
+			log.Printf("%s/%s: %s", ci.Project, ci.Service, relinkNote(deps, rerr))
+		}
+		return logs, fmt.Errorf("%v. Not rolled back: the compose file itself says %s. Fix or revert it there (git), then `docker compose up -d %s`",
+			err, fileImageRef(u), strings.Join(services, " "))
 	}
 
 	// ---- rollback ----

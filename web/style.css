@@ -53,7 +53,7 @@ h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: .08em; color: v
 .p-skipped, .p-superseded, .p-not-checked, .p-notify { color: var(--muted); }
 
 .kind { display: inline-block; font-size: .7rem; font-weight: 700; text-transform: uppercase; border-radius: 4px; padding: 1px 6px; color: #0f1a12; }
-.k-digest { background: var(--blue); } .k-patch { background: var(--green); } .k-minor { background: var(--amber); } .k-major { background: var(--red); }
+.k-digest { background: var(--blue); } .k-patch { background: var(--green); } .k-minor { background: var(--amber); } .k-major { background: var(--red); } .k-file { background: #c9a0ff; }
 
 .cols { display: grid; grid-template-columns: 3fr 2fr; gap: 20px; }
 @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } .grid { display: block; overflow-x: auto; } }
