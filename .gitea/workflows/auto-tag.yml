@@ -18,7 +18,9 @@ on:
   push:
     branches: [main]
 
-# Two quick merges must not both claim the same version: tag one at a time.
+# Two quick merges must not both claim the same version: tag one at a time. Only one
+# run waits, so a third quick merge cancels the waiting one; the next run then tags
+# the merge it skipped first (auto-tagger catch-up), so every PR keeps its own version.
 concurrency:
   group: auto-tag
   cancel-in-progress: false
@@ -52,7 +54,7 @@ jobs:
 
       # invader/auto-tagger: RueLaLa/auto-tagger made to work on Gitea. Pinned to a commit.
       - name: Tag the merge
-        uses: https://git.yolo.fail/invader/auto-tagger@f85f9bd0de7b3cdd8c4dd4ca7bcdc78ac1d5533e
+        uses: https://git.yolo.fail/invader/auto-tagger@a3e0ad9b5af4cee6c33e0b34b2cb81f2b7040e1b
         env:
           GITHUB_TOKEN: ${{ secrets.TAG_TOKEN }}
           COMMENT_TOKEN: ${{ github.token }}
