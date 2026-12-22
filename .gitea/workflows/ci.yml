@@ -46,7 +46,7 @@ jobs:
         run: docker version --format 'docker server {{.Server.Version}}'
 
       - name: Lint Dockerfile (hadolint)
-        run: docker run --rm -i hadolint/hadolint:v2.16.1 hadolint --failure-threshold error - < Dockerfile
+        run: docker run --rm -i hadolint/hadolint:v2.17.0 hadolint --failure-threshold error - < Dockerfile
 
       - name: Lint shell scripts (shellcheck)
         run: |
