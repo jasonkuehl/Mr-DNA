@@ -124,6 +124,9 @@
         <button class="btn sm warn" data-post="/api/updates/{{.ID}}/now" data-confirm="Update now, before the cooldown ends? This is recorded as an override." {{if $.ReadOnly}}disabled{{end}}>⚡ Update now</button>
         <button class="btn sm" data-post="/api/updates/{{.ID}}/skip" {{if $.ReadOnly}}disabled{{end}}>Skip</button>
       </span>
+      {{else if eq .Status "blocked"}}
+      <span class="btns"><button class="btn sm" data-post="/api/updates/{{.ID}}/skip" {{if $.ReadOnly}}disabled{{end}}>Skip</button></span>
+      <div class="detail small">{{.Detail}}</div>
       {{end}}
     </div>
     {{else}}<span class="muted">—</span>{{end}}

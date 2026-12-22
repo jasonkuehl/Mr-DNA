@@ -257,7 +257,7 @@ func (s *Store) DueUpdates() ([]*Update, error) {
 // its digest (used to notice a tag being re-pushed during its cooldown).
 func (s *Store) FindOpenByTag(key, image, toTag string) (*Update, error) {
 	return scanUpdate(s.db.QueryRow(`SELECT `+updCols+` FROM updates WHERE key=? AND image=? AND to_tag=?
-AND status IN ('pending','approved','notify','failed','rolled_back') AND kind!='digest' ORDER BY id DESC LIMIT 1`, key, image, toTag))
+AND status IN ('pending','approved','notify','failed','rolled_back','blocked') AND kind!='digest' ORDER BY id DESC LIMIT 1`, key, image, toTag))
 }
 
 func (s *Store) GetUpdate(id int64) (*Update, error) {
@@ -288,7 +288,7 @@ func (s *Store) FindUpdate(key, image, toTag, toDigest string, statuses ...strin
 
 // OpenUpdates returns pending/notify/failed rows, newest first. key "" = all.
 func (s *Store) OpenUpdates(key string) ([]*Update, error) {
-	q := `SELECT ` + updCols + ` FROM updates WHERE status IN ('pending','approved','notify','failed','rolled_back','applying')`
+	q := `SELECT ` + updCols + ` FROM updates WHERE status IN ('pending','approved','notify','failed','rolled_back','applying','blocked')`
 	args := []any{}
 	if key != "" {
 		q += ` AND key=?`

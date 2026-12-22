@@ -24,6 +24,9 @@
     {{if and (ne .U.Kind "major") (ne .U.Kind "file") (ne .U.Status "approved")}}<button class="btn" data-post="/api/updates/{{.U.ID}}/auto" {{if .ReadOnly}}disabled{{end}}>Approve + auto ≤ {{.U.Kind}} from now</button>{{end}}
     <button class="btn" data-post="/api/updates/{{.U.ID}}/skip" {{if .ReadOnly}}disabled{{end}}>Skip this version</button>
   </div>
+  {{else if eq .U.Status "blocked"}}
+  <p class="muted">Mr-DNA can't apply this here (see Detail). It's shown so you know the version exists, and becomes clickable by itself once that changes.</p>
+  <div class="btns"><button class="btn" data-post="/api/updates/{{.U.ID}}/skip" {{if .ReadOnly}}disabled{{end}}>Skip this version</button></div>
   {{end}}
 </section>
 <section class="card">

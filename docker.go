@@ -205,7 +205,9 @@ type ContainerJSON struct {
 		Tty    bool              `json:"Tty"`
 	} `json:"Config"`
 	HostConfig struct {
-		NetworkMode string `json:"NetworkMode"`
+		NetworkMode     string                       `json:"NetworkMode"`
+		PublishAllPorts bool                         `json:"PublishAllPorts"`
+		PortBindings    map[string][]json.RawMessage `json:"PortBindings"`
 	} `json:"HostConfig"`
 
 	raw json.RawMessage

@@ -23,7 +23,7 @@ MRDNA=mrdna-netns-e2e:test
 cleanup() {
   docker rm -f mrdna-netns-plain mrdna-netns-agent mrdna-netns-registry >/dev/null 2>&1 || true
   docker compose -p $P -f "$DIR/compose.yml" down -v -t 1 >/dev/null 2>&1 || true
-  docker rmi -f $VPN:latest $VPN:v2 netns-vpn-b netns-vpn-c $MRDNA >/dev/null 2>&1 || true
+  docker rmi -f $VPN:latest $VPN:v2 netns-vpn-b netns-vpn-c netns-vpn-d $MRDNA >/dev/null 2>&1 || true
   rm -rf "$DIR"
 }
 trap cleanup EXIT
@@ -105,4 +105,15 @@ for c in ${P}-app-1 mrdna-netns-plain; do
   has_net "$c" || fail "$c has no network after the file update"
 done
 echo "ok: vpn runs v2 as the file says, dependents still have a network"
+
+# ---- a new version tag, but the compose file is read-only: blocked, not failed ----
+printf 'FROM busybox:1.37\nLABEL build=d\nCMD ["sleep","3600"]\n' | docker build -q -t netns-vpn-d - >/dev/null
+docker tag netns-vpn-d $VPN:v3 && docker push -q $VPN:v3 >/dev/null && docker rmi $VPN:v3 >/dev/null
+post /api/check
+id=
+for _ in $(seq 1 60); do id=$(sql "SELECT id FROM updates WHERE key='$P/vpn' AND to_tag='v3' AND status='blocked'" 2>/dev/null || true); [ -n "$id" ] && break; sleep 1; done
+[ -n "$id" ] || fail "v2 → v3 with a read-only compose file not blocked ($(sql "SELECT kind,status,to_tag,detail FROM updates WHERE key='$P/vpn'"))"
+grep -q "read-only to Mr-DNA" <<<"$(sql "SELECT detail FROM updates WHERE id=$id")" || fail "blocked without the read-only reason: $(sql "SELECT detail FROM updates WHERE id=$id")"
+if curl -fsS --max-time 10 -u admin:$PW -H 'X-MrDNA: 1' -X POST "$AG/api/updates/$id/now" >/dev/null 2>&1; then fail "Update now on a blocked update was accepted"; fi
+echo "ok: v2 → v3 shown as blocked (read-only compose file), Update refused"
 echo "PASS"

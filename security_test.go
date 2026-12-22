@@ -193,10 +193,10 @@ func TestPlainPasswordWarning(t *testing.T) {
 	hash, _ := bcrypt.GenerateFromPassword([]byte("correct-horse-battery"), bcrypt.MinCost)
 	plain, _ := parseUsers("a:correct-horse-battery")
 	hashed, _ := parseUsers("b:" + string(hash))
-	if w := strings.Join(securityWarnings(&Config{UIUsers: plain, TLSCert: "x"}), "\n"); !strings.Contains(w, "plain text") {
+	if w := strings.Join(securityWarnings(&Config{UIUsers: plain, TLSCert: "x"}, true), "\n"); !strings.Contains(w, "plain text") {
 		t.Errorf("plain password not flagged: %q", w)
 	}
-	if w := securityWarnings(&Config{UIUsers: hashed, TLSCert: "x"}); len(w) != 0 {
+	if w := securityWarnings(&Config{UIUsers: hashed, TLSCert: "x"}, true); len(w) != 0 {
 		t.Errorf("hashed password should give no warnings, got %q", w)
 	}
 }
