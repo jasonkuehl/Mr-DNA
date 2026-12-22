@@ -34,13 +34,14 @@ import (
 const controlWait = 30 * time.Second
 
 type Control struct {
-	cfg   *Config
-	store *CStore
-	authn *Auth
-	tmpl  *template.Template
-	hub   *hub
-	wait  time.Duration
-	reply time.Duration // how long a button waits for the host's answer
+	cfg     *Config
+	store   *CStore
+	authn   *Auth
+	tmpl    *template.Template
+	hub     *hub
+	wait    time.Duration
+	reply   time.Duration   // how long a button waits for the host's answer
+	discord *ControlDiscord // nil without DISCORD_BOT_TOKEN
 }
 
 // hub wakes the check-in a host is holding open when an action is queued.
@@ -87,8 +88,8 @@ func controlCmd() {
 	if len(cfg.UIUsers) == 0 {
 		log.Fatalf("Mr-DNA Control needs a login: set MRDNA_UI_PASSWORD (or MRDNA_UI_USERS). It hands out host tokens and sends update clicks, so it never runs open")
 	}
-	if cfg.DiscordToken != "" || cfg.ControlURL != "" {
-		log.Printf("note: Discord and MRDNA_CONTROL_URL settings are ignored in control mode (each host keeps its own Discord)")
+	if cfg.ControlURL != "" {
+		log.Printf("note: MRDNA_CONTROL_URL is ignored in control mode")
 	}
 	if err := os.MkdirAll(filepath.Dir(cfg.DBPath), 0o750); err != nil {
 		log.Fatalf("data dir: %v", err)
@@ -100,6 +101,13 @@ func controlCmd() {
 	c, err := NewControl(cfg, store)
 	if err != nil {
 		log.Fatalf("templates: %v", err)
+	}
+	if cfg.DiscordToken != "" {
+		if c.discord, err = NewControlDiscord(c); err != nil {
+			log.Printf("discord: %v (Control runs without it)", err)
+		} else {
+			defer c.discord.Close()
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -244,6 +252,9 @@ func (c *Control) checkin(rw http.ResponseWriter, r *http.Request) {
 	if err := c.store.SaveCheckin(h.Name, ip, truncate(req.Version, 40), rep); err != nil {
 		jsonErr(rw, http.StatusInternalServerError, "database error")
 		return
+	}
+	if c.discord != nil && req.Report != nil {
+		go c.discord.sync(h.Name, req.Report)
 	}
 	if h.LastSeen.IsZero() {
 		c.store.AddEvent(h.Name, "ok", "first check-in from "+ip)
@@ -501,27 +512,37 @@ func (c *Control) apiAction(rw http.ResponseWriter, r *http.Request) {
 		jsonOK(rw, map[string]string{"ok": "Queued. " + h.Name + " is offline: this runs when it checks in again, or expires in an hour."})
 		return
 	}
+	switch status, result := c.awaitAction(r.Context(), aid); status {
+	case "done":
+		jsonOK(rw, map[string]string{"ok": h.Name + ": " + result})
+	case "failed":
+		jsonErr(rw, http.StatusConflict, h.Name+": "+result)
+	case "":
+		if r.Context().Err() == nil {
+			jsonOK(rw, map[string]string{"ok": "Sent to " + h.Name + "; it hasn't answered yet. The result shows on its page."})
+		}
+	}
+}
+
+// awaitAction waits up to c.reply for a queued action's result: status
+// "done" or "failed" with the host's answer, or "" if it hasn't answered.
+func (c *Control) awaitAction(ctx context.Context, aid int64) (status, result string) {
 	deadline := time.Now().Add(c.reply)
 	for time.Now().Before(deadline) {
 		select {
-		case <-r.Context().Done():
-			return
+		case <-ctx.Done():
+			return "", ""
 		case <-time.After(200 * time.Millisecond):
 		}
 		a, err := c.store.Action(aid)
 		if err != nil {
-			break
+			return "", ""
 		}
-		switch a.Status {
-		case "done":
-			jsonOK(rw, map[string]string{"ok": h.Name + ": " + a.Result})
-			return
-		case "failed":
-			jsonErr(rw, http.StatusConflict, h.Name+": "+a.Result)
-			return
+		if a.Status == "done" || a.Status == "failed" {
+			return a.Status, a.Result
 		}
 	}
-	jsonOK(rw, map[string]string{"ok": "Sent to " + h.Name + "; it hasn't answered yet. The result shows on its page."})
+	return "", ""
 }
 
 func updateLabel(h *Host, id int64) string {

@@ -43,7 +43,9 @@ Settings marked 🔑 are secrets. Each can also be read from a file with a `_FIL
 
 ## Discord
 
-Leave the token and channel empty to use the web UI only.
+Leave the token and channel empty to use the web UI only. With
+[Mr-DNA Control](fleet.md#discord-one-bot-for-every-host), put these in Control's `control.env`
+instead, for one bot and one channel for every host.
 
 | Setting | Default | |
 |---|---|---|

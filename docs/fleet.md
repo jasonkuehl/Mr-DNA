@@ -11,6 +11,7 @@ its cooldowns, posts to its Discord and serves its own UI. It just also **report
 
 - [How it works](#how-it-works)
 - [Before you start](#before-you-start) · [1. Run Control](#1-run-control) · [2. Add a host](#2-add-a-host) · [3. Day to day](#3-day-to-day)
+- [Discord: one bot for every host](#discord-one-bot-for-every-host) · [Push webhooks](git.md#push-webhooks)
 - [Troubleshooting](#troubleshooting) · [Security](#security) · [Settings](#settings)
 
 ## How it works
@@ -155,11 +156,37 @@ services:
 - **Changing a label:** edit the compose file, then run `docker compose up -d` for that stack.
   Labels are read from the running container, so they change only when it's recreated. Control
   shows the new policy within 2 minutes.
-- **The first week:** right after you add a host, every update it finds shows **⏳ 7d**, even
-  releases that are months old. The cooldown clock starts when Mr-DNA first sees a build
-  (registry dates can be faked), so on a new host it starts now. From then on, only new
-  releases wait. Change it with `MRDNA_COOLDOWN` on the host, or per container with
-  `mrdna.cooldown`.
+- **Cooldowns:** the 7 days count from each image's release, so a release that's already older
+  than that is ready as soon as a host finds it; only new ones wait. Change it with
+  `MRDNA_COOLDOWN` on the host, or per container with `mrdna.cooldown`.
+
+## Discord: one bot for every host
+
+Give Control a Discord bot, and every host's updates are posted in one channel:
+
+- **one message per update**, naming the host, with **Update**, **⚡ Update now** and **Skip**
+  buttons that act on that host (and a link to its page in Control, if `MRDNA_PUBLIC_URL` is set);
+- the message **follows the update**: approved, updating, applied, failed (with a separate line,
+  so it notifies you), blocked, skipped;
+- a line for **every new error** a host logs, such as a failed check or a failed `git pull`.
+
+Pressing a button sends the action to the host the same way a click in Control does. Only you see
+the answer (the host's reply, or "queued" when it's offline). Messages are remembered across
+restarts, so nothing is posted twice.
+
+Set it up like a host's bot ([Discord bot](setup.md)), but put the settings in **Control's**
+`control.env`:
+
+```sh
+DISCORD_BOT_TOKEN=...
+DISCORD_CHANNEL_ID=...
+DISCORD_ALLOWED_USERS=123456789012345678   # who may press buttons; set it
+DISCORD_MENTION=<@123456789012345678>      # optional: in front of failures
+```
+
+**Leave Discord off on the hosts**, or each update shows up twice (Control logs a warning when
+a host has its own bot too). Hosts need nothing else: the bot only connects out to Discord, and
+the hosts get the clicks through their check-ins as usual.
 
 ## What you see in Control
 
@@ -176,7 +203,8 @@ scripts and monitoring.
 
 - **Labels and settings.** Policies come from container labels, or from the host's own UI.
   Control shows them; it does not change them.
-- **Discord.** Each host keeps its own bot and channel, if it has one. Buttons there still work.
+- **Discord, if a host has its own.** Its bot and channel keep working. With
+  [one bot on Control](#discord-one-bot-for-every-host) you don't need them.
 - **Its own UI**, with its own login. It still works, and it's optional if you use Control.
 - **Its schedule, auto updates and cooldowns.** These keep working if Control is down. Clicks you
   make while a host is offline wait in its queue, and **expire after an hour** so an old click
@@ -228,4 +256,4 @@ For Control (`control.env`): the web settings (`MRDNA_UI_PASSWORD` or `MRDNA_UI_
 ## Not in this version
 
 - Changing a container's policy from Control: use labels or the host's own UI.
-- One Discord bot for the whole fleet, and "one host first" rollouts across hosts.
+- "One host first" rollouts across hosts.
