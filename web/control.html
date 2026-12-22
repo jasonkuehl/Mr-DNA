@@ -40,6 +40,9 @@
   <button class="btn sm warn" data-post="{{$p}}/now" data-confirm="Update {{$u.Key}} on {{.Host}} now, before the cooldown ends? This is recorded as an override.">⚡ Update now</button>
   <button class="btn sm" data-post="{{$p}}/skip">Skip</button>
 </span>
+{{else if eq $u.Status "blocked"}}
+<span class="btns"><button class="btn sm" data-post="{{$p}}/skip">Skip</button></span>
+<div class="detail small">{{$u.Detail}}</div>
 {{end}}{{end}}
 
 {{define "c-update"}}{{template "kind" .U.Kind}} {{.U.Label}} <span class="pill p-{{slug .U.Status}}">{{status .U.Status}}</span>

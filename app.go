@@ -769,8 +769,13 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 				a.tagRepushed(ex, u.ToDigest)
 			}
 		}
-		if ex, err := a.store.FindUpdate(t.Key, t.Image, u.ToTag, u.ToDigest, "pending", "approved", "notify", "failed", "rolled_back", "applying"); err == nil {
+		blocker := ""
+		if u.Kind != "digest" && u.Kind != KindFile {
+			blocker = a.editBlocker(t)
+		}
+		if ex, err := a.store.FindUpdate(t.Key, t.Image, u.ToTag, u.ToDigest, "pending", "approved", "notify", "failed", "rolled_back", "applying", "blocked"); err == nil {
 			keep[ex.ID] = true
+			a.reblock(ex, t, o, blocker)
 			if ex.ReleasedAt.IsZero() { // row from before release-time cooldowns
 				if at := a.releaseTime(ctx, t, ex, ex.ToDigest); !at.IsZero() {
 					_ = a.store.SetReleased(ex.ID, at)
@@ -795,13 +800,9 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 		if o.older {
 			u.Notes = "_Newer builds of this tag exist, still in their cooldown: this is the newest build that has finished it._\n\n" + u.Notes
 		}
-		switch {
-		case o.auto:
-			u.Status = "pending"
-		case t.Policy == PolicyNotify:
-			u.Status = "notify"
-		default:
-			u.Status = "pending"
+		u.Status = openStatus(t, o)
+		if blocker != "" {
+			u.Status, u.Detail = "blocked", blocker
 		}
 		if err := a.store.InsertUpdate(u); err != nil {
 			log.Printf("insert update: %v", err)
@@ -824,6 +825,34 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 		u.Status = "superseded"
 		a.notifyResult(u, "")
 	}
+}
+
+// openStatus is the status a new (or unblocked) offer starts in.
+func openStatus(t *Target, o offer) string {
+	if !o.auto && t.Policy == PolicyNotify {
+		return "notify"
+	}
+	return "pending"
+}
+
+// reblock moves an open update in or out of "blocked" as the reason it can't
+// be applied (see editBlocker) appears or goes away, so a dead update isn't
+// clicked and failed again and again.
+func (a *App) reblock(u *Update, t *Target, o offer, blocker string) {
+	switch {
+	case blocker != "" && (u.Status == "pending" || u.Status == "notify" || u.Status == "approved" || u.Status == "failed"):
+		u.Status, u.Detail = "blocked", blocker
+		a.store.AddEvent(u.Key, "warn", fmt.Sprintf("%s can't be applied here: %s", u.Label(), blocker))
+	case blocker != "" && u.Status == "blocked" && u.Detail != blocker:
+		u.Detail = blocker
+	case blocker == "" && u.Status == "blocked":
+		u.Status, u.Detail = openStatus(t, o), ""
+		a.store.AddEvent(u.Key, "info", fmt.Sprintf("%s can be applied now", u.Label()))
+	default:
+		return
+	}
+	_ = a.store.SetStatus(u.ID, u.Status, u.Detail, "")
+	a.notifyResult(u, "")
 }
 
 func (a *App) attachNotes(ctx context.Context, t *Target, u *Update, localLabels map[string]string) {
@@ -917,6 +946,9 @@ func (a *App) Approve(id int64, by string, now bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if u.Status == "blocked" {
+		return "", errors.New("can't be applied here: " + u.Detail)
+	}
 	ready := a.ready(u)
 	if !ready && !now {
 		if u.Status == "approved" {
@@ -972,7 +1004,7 @@ func (a *App) SkipVersion(id int64, by string) error {
 		return err
 	}
 	switch u.Status {
-	case "pending", "approved", "notify", "failed", "rolled_back":
+	case "pending", "approved", "notify", "failed", "rolled_back", "blocked":
 	default:
 		return errNotPending
 	}

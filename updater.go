@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 )
 
 // runApply performs an already-claimed update and records/announces the result.
@@ -35,9 +36,12 @@ func (a *App) runApply(ctx context.Context, u *Update, by string) bool {
 	}
 	if err != nil {
 		var rb *rolledBack
+		var bl *blockedErr
 		switch {
 		case errors.As(err, &rb):
 			status = "rolled_back"
+		case errors.As(err, &bl):
+			status = "blocked"
 		default:
 			status = "failed"
 		}
@@ -49,7 +53,7 @@ func (a *App) runApply(ctx context.Context, u *Update, by string) bool {
 		_ = a.store.SetDeployedDigest(u.ID, u.ToDigest)
 	}
 	u.Status, u.Detail, u.By = status, detail, by
-	lvl := map[string]string{"applied": "ok", "rolled_back": "warn", "failed": "error"}[status]
+	lvl := map[string]string{"applied": "ok", "rolled_back": "warn", "blocked": "warn", "failed": "error"}[status]
 	if warn != nil {
 		lvl = "warn"
 	}
@@ -286,6 +290,9 @@ func (a *App) applyCompose(ctx context.Context, t *Target, ref ImageRef, u *Upda
 		return a.composeSwap(ctx, ci, services, nref, u, t.ImageID, nil)
 	}
 	if u.Kind != "digest" {
+		if why := a.editBlocker(t); why != "" {
+			return "", &blockedErr{why}
+		}
 		newImage := ref.WithTag(u.ToTag)
 		n, err := rewriteComposeImage(ci.ConfigFiles, t.Image, newImage, backups)
 		if err != nil {
@@ -432,8 +439,54 @@ func composeImageFor(files []string, repo, running string) string {
 
 // rewriteComposeImage replaces `image: old` with `image: new` (keeping quotes
 // and comments) in every file, saving originals in backups.
+// imageLineRe matches a literal `image: img` line in a compose file.
+func imageLineRe(img string) *regexp.Regexp {
+	return regexp.MustCompile(`(?m)^(\s*(?:-\s+)?image:\s*["']?)` + regexp.QuoteMeta(img) + `(["']?\s*(?:#.*)?)$`)
+}
+
+// blockedErr: the update can't be applied here until something changes
+// (see editBlocker). It's shown as "blocked" with the reason, not retried.
+type blockedErr struct{ why string }
+
+func (e *blockedErr) Error() string { return e.why }
+
+// editBlocker says why a version-tag update of t can't be applied by
+// editing its compose file, or "" if it can. Plain containers are recreated
+// with the new tag, so nothing blocks them.
+func (a *App) editBlocker(t *Target) string {
+	if t.Compose == nil {
+		return ""
+	}
+	re := imageLineRe(t.Image)
+	var files []string
+	for _, f := range t.Compose.ConfigFiles {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return fmt.Sprintf("can't read %s (%v), so Mr-DNA can't change the tag in it. Mount the compose folder into Mr-DNA at the same path.", f, err)
+		}
+		if re.Match(b) {
+			files = append(files, f)
+		}
+	}
+	if len(files) == 0 {
+		return fmt.Sprintf("no literal `image: %s` line in %s (set by a variable?), so Mr-DNA can't change the tag. Change it where it's set; Mr-DNA then offers the new image as a compose file update.",
+			t.Image, strings.Join(t.Compose.ConfigFiles, ", "))
+	}
+	for _, f := range files {
+		if err := syscall.Access(f, 2 /* W_OK */); err != nil {
+			why := "Mr-DNA's user can't write it"
+			if errors.Is(err, syscall.EROFS) {
+				why = "it's mounted read-only"
+			}
+			return fmt.Sprintf("%s is read-only to Mr-DNA (%s), so it can't change the tag. Change the tag where the file comes from (your git repo, or a Renovate PR); "+
+				"Mr-DNA then offers what the file says as a compose file update. Or mount the folder writable.", f, why)
+		}
+	}
+	return ""
+}
+
 func rewriteComposeImage(files []string, oldImg, newImg string, backups map[string][]byte) (int, error) {
-	re := regexp.MustCompile(`(?m)^(\s*(?:-\s+)?image:\s*["']?)` + regexp.QuoteMeta(oldImg) + `(["']?\s*(?:#.*)?)$`)
+	re := imageLineRe(oldImg)
 	total := 0
 	for _, f := range files {
 		b, err := os.ReadFile(f)

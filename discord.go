@@ -149,6 +149,9 @@ func (d *Discord) embed(u *Update, t *Target) *discordgo.MessageEmbed {
 		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Status", Value: "No longer current (newer version found, or updated outside Mr-DNA)"})
 	case "notify":
 		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Status", Value: "Notify: never applies by itself. Press Update (or Approve) to apply it"})
+	case "blocked":
+		e.Color = colWarn
+		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Status", Value: truncate("🚧 Can't be applied here: "+u.Detail, 1000)})
 	}
 	return e
 }
@@ -179,6 +182,8 @@ func (d *Discord) buttons(u *Update) []discordgo.MessageComponent {
 			discordgo.Button{Label: "Update now", Style: discordgo.DangerButton, CustomID: d.cid("now", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "⚡"}},
 			discordgo.Button{Label: "Skip version", Style: discordgo.SecondaryButton, CustomID: d.cid("skip", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "⏭️"}},
 		)
+	case "blocked":
+		row = append(row, discordgo.Button{Label: "Skip version", Style: discordgo.SecondaryButton, CustomID: d.cid("skip", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "⏭️"}})
 	}
 	if u.Notes != "" && (u.Status == "pending" || u.Status == "approved" || u.Status == "notify" || u.Status == "failed" || u.Status == "rolled_back") {
 		row = append(row, discordgo.Button{Label: "Notes", Style: discordgo.SecondaryButton, CustomID: d.cid("notes", u.ID), Emoji: &discordgo.ComponentEmoji{Name: "📜"}})

@@ -248,10 +248,42 @@ func (a *App) SelfCheck(ctx context.Context, targets []*Target) []Finding {
 	}
 
 	// 5. Security settings.
-	for _, w := range securityWarnings(a.cfg) {
+	published := a.uiPublished(ctx)
+	for _, w := range securityWarnings(a.cfg, published) {
 		add("warn", w)
 	}
+	if len(a.cfg.UIUsers) == 0 && !published {
+		add("ok", "Web UI has no login, but it isn't published (no host ports), so only containers on its Docker networks can reach it. "+
+			"Set MRDNA_UI_USERS before you publish it or route a reverse proxy to it.")
+	}
 	return out
+}
+
+// uiPublished says whether the web UI can be reached from outside Docker:
+// it listens beyond loopback and Mr-DNA runs outside a container it can
+// see, on the host network, or in a container that publishes ports.
+func (a *App) uiPublished(ctx context.Context) bool {
+	if host, _, err := net.SplitHostPort(a.cfg.Listen); err == nil {
+		if ip := net.ParseIP(host); host == "localhost" || (ip != nil && ip.IsLoopback()) {
+			return false
+		}
+	}
+	if a.selfID == "" || a.docker == nil {
+		return true
+	}
+	c, err := a.docker.InspectContainer(ctx, a.selfID)
+	if err != nil {
+		return true
+	}
+	if c.HostConfig.NetworkMode == "host" || c.HostConfig.PublishAllPorts {
+		return true
+	}
+	for _, b := range c.HostConfig.PortBindings {
+		if len(b) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // ownerHint explains why a file can't be read or written, including the
@@ -269,9 +301,9 @@ func ownerHint(fi os.FileInfo) string {
 }
 
 // securityWarnings lists risky settings.
-func securityWarnings(cfg *Config) []string {
+func securityWarnings(cfg *Config, published bool) []string {
 	var out []string
-	if len(cfg.UIUsers) == 0 {
+	if len(cfg.UIUsers) == 0 && published {
 		out = append(out, "No web UI login configured, so the UI is read-only and visible to anyone who can reach it. Set MRDNA_UI_USERS (or MRDNA_UI_PASSWORD).")
 	}
 	for _, u := range cfg.UIUsers {

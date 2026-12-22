@@ -49,7 +49,7 @@ h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: .08em; color: v
 .p-up-to-date, .p-applied { color: #8fd694; border-color: #2f6b3a; }
 .p-update-available, .p-pending, .p-applying { color: var(--amber); border-color: #8a5f12; }
 .p-error, .p-failed { color: #ff8a84; border-color: #7a2a26; }
-.p-rolled-back { color: var(--orange); border-color: #7a4a00; }
+.p-rolled-back, .p-blocked { color: var(--orange); border-color: #7a4a00; }
 .p-skipped, .p-superseded, .p-not-checked, .p-notify { color: var(--muted); }
 
 .kind { display: inline-block; font-size: .7rem; font-weight: 700; text-transform: uppercase; border-radius: 4px; padding: 1px 6px; color: #0f1a12; }

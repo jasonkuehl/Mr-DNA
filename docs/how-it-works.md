@@ -89,6 +89,7 @@ Every offer is a row in Mr-DNA's database. The drawing shows the usual path; the
 | `rolled_back` | was unhealthy, so the old version was restored. **Retry** is available |
 | `failed` | an error stopped the update; the reason is shown. **Retry** is available |
 | `notify` | policy `notify`: nothing happens unless you press **Update** (or Approve) |
+| `blocked` | can't be applied on this host until something changes, for example the compose file is read-only or sets the tag with a variable. The reason is shown, there's no Update button, and it becomes clickable by itself once the reason is gone |
 | `skipped` | you skipped this version |
 | `superseded` | replaced by a newer version, or retired because its tag was re-pushed |
 
@@ -176,6 +177,10 @@ check offers that as an update of kind **file**: `v3.5 → v3.6 (compose file)`.
   stacks are mounted read-only.
 - The cooldown counts from that image's release, like any other update.
 - It replaces any registry update of the old tag: deploying the file comes first.
+- If Mr-DNA can't change a compose file (mounted read-only, for example when the files come from
+  git), a new version tag is shown as `blocked` with the reason. Change the tag where the file
+  comes from (a commit, or a Renovate PR); once the file is updated on the host, Mr-DNA offers it
+  as a compose file update.
 - No rollback: the file itself names the new image, so an unhealthy result is reported as failed,
   with the fix (revert the file, then `docker compose up -d`).
 - Containers that share its network (`network_mode: service:x`) are recreated with it.

@@ -26,7 +26,8 @@ log (`docker logs mr-dna | grep self-check`).
 | ✖ `Stack "x": can't read ...` / `can't read env file` | docker compose couldn't load the stack | same owners as above, but only read access is needed |
 | ✖ `Can't write to /data` | `./data` owned by someone else | rootful: `sudo chown -R $PUID:$PGID data`. Rootless: owned by the Docker daemon's user |
 | ✖ `database /data/...: unable to open database file` (in the log, at start) | the data folder isn't writable, so Mr-DNA (or Control) stops | the message says who owns the folder and who Mr-DNA runs as; fix as for `/data` above |
-| ! `No web UI login configured` | UI is read-only and open | set a hashed `MRDNA_UI_PASSWORD` |
+| ! `No web UI login configured` | UI is published (host ports or host network) with no login: read-only and open to anyone who can reach it | set a hashed `MRDNA_UI_PASSWORD` |
+| ✔ `Web UI has no login, but it isn't published` | fine for an agent behind Control: only containers on its Docker networks can reach it | set a login before you publish it or route a proxy to it |
 | ! `... password is stored in plain text` | password not hashed | `docker exec -it mr-dna mr-dna hash-password`, paste the hash in single quotes |
 | ! `... short password` | under 12 characters | use a longer one |
 | ! `DISCORD_ALLOWED_USERS is empty` | anyone in the channel can approve | add your Discord user ID |
