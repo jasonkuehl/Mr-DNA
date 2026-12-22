@@ -130,6 +130,9 @@ func TestControlDiscordEvents(t *testing.T) {
 	if len(fc.sent) != 1 || !strings.Contains(fc.sent[0].Content, "**prod1** · git:/srv/stacks: git pull failed") {
 		t.Fatalf("new error event: %+v", fc.sent)
 	}
+	if am := fc.sent[0].AllowedMentions; am == nil || len(am.Parse) != 0 || len(am.Users) != 0 || len(am.Roles) != 0 {
+		t.Fatalf("text from a host must ping nobody: %+v", am)
+	}
 	d.sync("prod1", &Report{Events: evs})
 	if len(fc.sent) != 1 {
 		t.Fatalf("event posted twice")

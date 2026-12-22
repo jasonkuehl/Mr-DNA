@@ -114,11 +114,19 @@ func secureHeaders(h http.Handler) http.Handler {
 		rw.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
 		rw.Header().Set("X-Content-Type-Options", "nosniff")
 		rw.Header().Set("Referrer-Policy", "same-origin")
+		if !isStatic(r.URL.Path) {
+			rw.Header().Set("Cache-Control", "no-store") // pages and API answers are behind the login: no copies on disk
+		}
 		if r.TLS != nil {
 			rw.Header().Set("Strict-Transport-Security", "max-age=31536000")
 		}
 		h.ServeHTTP(rw, r)
 	})
+}
+
+// isStatic: the files any visitor may cache (they hold nothing from this host).
+func isStatic(path string) bool {
+	return path == "/style.css" || path == "/app.js" || path == "/logo.svg"
 }
 
 // auth: with UI users configured, everything except /healthz needs basic

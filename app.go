@@ -1146,6 +1146,9 @@ func (a *App) SaveSettings(o Override, by string) error {
 // saveSettingsFile writes UI settings + skipped versions to a JSON file next
 // to the database (atomically), so a lost database can be rebuilt from it.
 func (a *App) saveSettingsFile() {
+	if a.cfg.SettingsFile == "" {
+		return // tests: no file (writing "<empty>.tmp" left a stray .tmp in the repository)
+	}
 	f, err := a.store.ExportSettings(a.cfg.HostName)
 	if err != nil {
 		log.Printf("settings export: %v", err)

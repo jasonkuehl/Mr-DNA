@@ -68,6 +68,13 @@ jobs:
 
       # go vet + go test run inside the Dockerfile's build stage (no Go toolchain needed here).
 
+      - name: Known vulnerabilities in Go dependencies (govulncheck)
+        run: |
+          # Same Go image as the Dockerfile's build stage (Renovate keeps that one current).
+          img=$(sed -n 's/^FROM --platform=\$BUILDPLATFORM \(golang:[^ ]*\) AS build$/\1/p' Dockerfile)
+          test -n "$img"
+          docker run --rm -v "$PWD:/src:ro" -w /src "$img" go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
       - name: Build image
         run: |
           echo "TAG=ci-${GITHUB_SHA::12}" >> "$GITHUB_ENV"

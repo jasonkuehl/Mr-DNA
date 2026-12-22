@@ -8,6 +8,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -194,13 +195,45 @@ func (d *Discord) buttons(u *Update) []discordgo.MessageComponent {
 	return []discordgo.MessageComponent{discordgo.ActionsRow{Components: row}}
 }
 
+var (
+	userMentionRe = regexp.MustCompile(`<@!?(\d+)>`)
+	roleMentionRe = regexp.MustCompile(`<@&(\d+)>`)
+)
+
+// noMentions: a message that pings nobody, whatever its text says.
+func noMentions() *discordgo.MessageAllowedMentions {
+	return &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}}
+}
+
+// mentionsFor says who a message may ping. Its text carries container names,
+// image labels, log lines and release notes written by others, so an
+// "@everyone" in there must stay text. Only DISCORD_MENTION (mention), when
+// content carries it, pings whoever it names.
+func mentionsFor(content, mention string) *discordgo.MessageAllowedMentions {
+	am := noMentions()
+	if mention == "" || !strings.Contains(content, mention) {
+		return am
+	}
+	if strings.Contains(mention, "@everyone") || strings.Contains(mention, "@here") {
+		am.Parse = append(am.Parse, discordgo.AllowedMentionTypeEveryone)
+	}
+	for _, m := range userMentionRe.FindAllStringSubmatch(mention, -1) {
+		am.Users = append(am.Users, m[1])
+	}
+	for _, m := range roleMentionRe.FindAllStringSubmatch(mention, -1) {
+		am.Roles = append(am.Roles, m[1])
+	}
+	return am
+}
+
 // Post sends a new message for u and returns its ID.
 func (d *Discord) Post(u *Update, t *Target, content string) (string, error) {
 	d.app.fillReady(u)
 	m, err := d.s.ChannelMessageSendComplex(d.channel, &discordgo.MessageSend{
-		Content:    content,
-		Embeds:     []*discordgo.MessageEmbed{d.embed(u, t)},
-		Components: d.buttons(u),
+		Content:         content,
+		Embeds:          []*discordgo.MessageEmbed{d.embed(u, t)},
+		Components:      d.buttons(u),
+		AllowedMentions: mentionsFor(content, d.app.cfg.DiscordMention),
 	})
 	if err != nil {
 		return "", err
@@ -221,7 +254,7 @@ func (d *Discord) Refresh(u *Update, t *Target) error {
 }
 
 func (d *Discord) Send(content string, e *discordgo.MessageEmbed) {
-	ms := &discordgo.MessageSend{Content: content}
+	ms := &discordgo.MessageSend{Content: content, AllowedMentions: mentionsFor(content, d.app.cfg.DiscordMention)}
 	if e != nil {
 		ms.Embeds = []*discordgo.MessageEmbed{e}
 	}
@@ -250,7 +283,7 @@ func (d *Discord) onInteraction(s *discordgo.Session, i *discordgo.InteractionCr
 		// (e.g. the bot was added to another server).
 		_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{Content: "🚫 Mr-DNA only takes actions from its configured channel.", Flags: discordgo.MessageFlagsEphemeral},
+			Data: &discordgo.InteractionResponseData{Content: "🚫 Mr-DNA only takes actions from its configured channel.", Flags: discordgo.MessageFlagsEphemeral, AllowedMentions: noMentions()},
 		})
 		log.Printf("discord: refused %s from channel %s (configured: %s)", parts[2], i.ChannelID, d.channel)
 		return
@@ -272,7 +305,7 @@ func (d *Discord) onInteraction(s *discordgo.Session, i *discordgo.InteractionCr
 	reply := func(msg string) {
 		_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{Content: msg, Flags: discordgo.MessageFlagsEphemeral},
+			Data: &discordgo.InteractionResponseData{Content: msg, Flags: discordgo.MessageFlagsEphemeral, AllowedMentions: noMentions()},
 		})
 	}
 	if action != "notes" && !d.allowed(uid) {
@@ -316,7 +349,7 @@ func (d *Discord) onInteraction(s *discordgo.Session, i *discordgo.InteractionCr
 		}
 		if msg != "" {
 			_, _ = s.FollowupMessageCreate(i.Interaction, true, &discordgo.WebhookParams{
-				Content: msg, Flags: discordgo.MessageFlagsEphemeral,
+				Content: msg, Flags: discordgo.MessageFlagsEphemeral, AllowedMentions: noMentions(),
 			})
 		}
 	}

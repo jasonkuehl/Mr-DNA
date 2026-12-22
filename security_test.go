@@ -5,11 +5,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/bwmarrin/discordgo"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -198,5 +202,139 @@ func TestPlainPasswordWarning(t *testing.T) {
 	}
 	if w := securityWarnings(&Config{UIUsers: hashed, TLSCert: "x"}, true); len(w) != 0 {
 		t.Errorf("hashed password should give no warnings, got %q", w)
+	}
+}
+
+func TestNoStoreHeader(t *testing.T) {
+	h := secureHeaders(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.WriteHeader(200) }))
+	for path, want := range map[string]string{"/": "no-store", "/update/3": "no-store", "/api/hosts": "no-store", "/hosts/new": "no-store",
+		"/app.js": "", "/style.css": "", "/logo.svg": ""} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		if got := rec.Header().Get("Cache-Control"); got != want {
+			t.Errorf("%s: Cache-Control %q, want %q", path, got, want)
+		}
+	}
+}
+
+func TestMentionsFor(t *testing.T) {
+	everyone := []discordgo.AllowedMentionType{discordgo.AllowedMentionTypeEveryone}
+	cases := []struct {
+		content, mention string
+		parse            []discordgo.AllowedMentionType
+		users, roles     []string
+	}{
+		{"traefik @everyone <@1> <@&2> update failed", "", nil, nil, nil}, // nothing configured: text from images pings nobody
+		{"<@42> ❌ @everyone failed", "<@42>", nil, []string{"42"}, nil},   // only the configured user
+		{"@here ❌ failed", "@here", everyone, nil, nil},                   // @here/@everyone need the everyone type
+		{"<@&7> <@!8> ❌ failed", "<@&7> <@!8>", nil, []string{"8"}, []string{"7"}},
+		{"update found for <@42>", "<@42>", nil, []string{"42"}, nil},
+		{"an update was found", "<@42>", nil, nil, nil}, // the mention isn't in this message
+	}
+	for _, c := range cases {
+		am := mentionsFor(c.content, c.mention)
+		if am == nil || am.Parse == nil { // Parse must serialize as [], not null
+			t.Fatalf("%q/%q: %+v", c.content, c.mention, am)
+		}
+		if !slices.Equal(am.Parse, append([]discordgo.AllowedMentionType{}, c.parse...)) || !slices.Equal(am.Users, c.users) || !slices.Equal(am.Roles, c.roles) {
+			t.Errorf("mentionsFor(%q, %q) = parse %v users %v roles %v; want %v %v %v", c.content, c.mention, am.Parse, am.Users, am.Roles, c.parse, c.users, c.roles)
+		}
+	}
+}
+
+// TestGitEnvBlocksRepoCommands: a checkout's hooks and .git/config can name
+// programs for git to run. Mr-DNA's forced git config keeps them from
+// running (as Mr-DNA, with its Docker access) while the pull still works.
+// A control run with only safe.directory shows they would run otherwise.
+func TestGitEnvBlocksRepoCommands(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	dir := t.TempDir()
+	run := func(d string, args ...string) string {
+		t.Helper()
+		all := append([]string{"-C", d, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"}, args...)
+		cmd := exec.Command("git", all...)
+		cmd.Env = append(os.Environ(), "HOME="+dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	write := func(path, body string, mode os.FileMode) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	upstream, work, marks := filepath.Join(dir, "up"), filepath.Join(dir, "work"), filepath.Join(dir, "marks")
+	for _, d := range []string{upstream, marks} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(upstream, "init", "-q")
+	write(filepath.Join(upstream, "compose.yml"), "services: {}\n", 0o644)
+	run(upstream, "add", ".")
+	run(upstream, "commit", "-q", "-m", "v1")
+	run(dir, "clone", "-q", upstream, work)
+	write(filepath.Join(upstream, "compose.yml"), "services: {app: {}}\n", 0o644)
+	run(upstream, "commit", "-q", "-am", "v2")
+
+	// The checkout's owner plants programs: hooks, and a file monitor in .git/config.
+	for _, h := range []string{"post-merge", "post-checkout"} {
+		write(filepath.Join(work, ".git", "hooks", h), "#!/bin/sh\ntouch "+filepath.Join(marks, h)+"\n", 0o755)
+	}
+	mon := filepath.Join(dir, "fsmonitor.sh")
+	write(mon, "#!/bin/sh\ntouch "+filepath.Join(marks, "fsmonitor")+"\nexit 1\n", 0o755)
+	run(work, "config", "core.fsmonitor", mon)
+	ran := func() []string {
+		es, _ := os.ReadDir(marks)
+		var out []string
+		for _, e := range es {
+			out = append(out, e.Name())
+		}
+		return out
+	}
+
+	// Control: with only safe.directory (what Mr-DNA used to set) they run.
+	cmd := exec.Command("git", "-C", work, "pull", "--ff-only", "--quiet")
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*"}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("control pull: %v\n%s", err, out)
+	}
+	if got := ran(); !slices.Contains(got, "post-merge") {
+		t.Fatalf("control run: the post-merge hook didn't run (%v), so this test can't tell", got)
+	}
+	t.Logf("without the forced config, git ran: %v", ran())
+
+	// Mr-DNA's pull of the same checkout (the reset is the test's own command
+	// and runs the planted programs too, so clear the marks after it).
+	run(work, "reset", "-q", "--hard", "HEAD~1")
+	if err := os.RemoveAll(marks); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(marks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{cfg: &Config{GitKnownHosts: filepath.Join(dir, "known_hosts")}}
+	ctx := context.Background()
+	if v, err := a.git(ctx, work, "config", "--get", "core.hooksPath"); err != nil || v != "/dev/null" {
+		t.Fatalf("forced config not seen by git: %q, %v", v, err)
+	}
+	out, err := a.git(ctx, work, "pull", "--ff-only", "--quiet")
+	if err != nil {
+		t.Fatalf("pull: %v", err)
+	}
+	if out != "" {
+		t.Errorf("pull printed something (a warning about the forced config?): %q", out)
+	}
+	if got := ran(); len(got) != 0 {
+		t.Fatalf("the checkout's programs ran as Mr-DNA: %v", got)
+	}
+	if subject, _ := a.git(ctx, work, "log", "-1", "--format=%s"); subject != "v2" {
+		t.Fatalf("the pull didn't fast-forward: HEAD is %q", subject)
 	}
 }

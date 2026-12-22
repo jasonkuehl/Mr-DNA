@@ -18,7 +18,7 @@ with a note to change the tag in the repository (by a commit, or by merging a Re
 repository stays the one place that says what runs.
 
 - [Set it up](#set-it-up) · [Deploy key](#1-a-read-only-deploy-key) · [Mount the checkout](#2-mount-the-whole-checkout-writable) · [Turn it on](#3-turn-it-on)
-- [Push webhooks](#push-webhooks) · [What can go wrong](#what-can-go-wrong) · [Settings](#settings)
+- [Push webhooks](#push-webhooks) · [What git may do](#what-git-may-do) · [What can go wrong](#what-can-go-wrong) · [Settings](#settings)
 
 ## Set it up
 
@@ -48,8 +48,10 @@ The key file must be readable by Mr-DNA's user. The first connection to each git
 saves its host key in `./data/git/known_hosts`. To pin it in advance, put the line from
 `ssh-keyscan -p <port> <host>` in that file.
 
-**HTTPS remotes** work too, if the checkout already has credentials for them: a token in the
-remote URL, or a credential helper configured in the repository's `.git/config`. Mr-DNA keeps
+**HTTPS remotes** work too, if the remote URL carries a read-only token:
+`https://oauth2:<token>@git.example.com/owner/stacks.git` (Gitea, Forgejo, GitLab) or
+`https://x-access-token:<token>@github.com/owner/stacks.git`. Credential helpers set in the
+checkout's `.git/config` are not used (see [What git may do](#what-git-may-do)). Mr-DNA keeps
 tokens out of everything it shows.
 
 ### 2. Mount the whole checkout, writable
@@ -126,6 +128,20 @@ own right after.
 
 Self-hosted git servers often refuse webhooks to private addresses. Gitea and Forgejo need the
 address in `[webhook] ALLOWED_HOST_LIST`; GitLab needs "Allow requests to the local network".
+
+## What git may do
+
+A checkout can tell git to run programs: hooks in `.git/hooks`, and `.git/config` settings such
+as `core.fsmonitor`, `credential.helper` or `core.askPass`. Mr-DNA usually isn't the user who
+owns the checkout, and what it runs has Docker access, so on every git command it forces its own
+values for these (they beat the checkout's config): hooks are off, no file monitor, credential
+helper, askpass, proxy or gpg program is run, `ext::` remotes are refused, and a pull is a
+fast-forward merge, never a rebase. The pull itself needs none of them.
+
+One thing stays: git **filter drivers** (a `filter=<name>` attribute in `.gitattributes` plus a
+`filter.<name>.smudge` program in the checkout's config, the way git-lfs works) run when files
+are checked out. So keep the checkout owned by an account you trust with the host, which whoever
+edits your compose files is already.
 
 ## What can go wrong
 

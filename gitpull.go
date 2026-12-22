@@ -41,20 +41,44 @@ type GitRepo struct {
 
 const gitTimeout = 90 * time.Second
 
+// gitConfig is forced on every git command Mr-DNA runs (GIT_CONFIG_* wins
+// over the checkout's own .git/config). safe.directory=* is needed because
+// the checkout usually belongs to another user (your login user on the host)
+// than Mr-DNA; the rest takes back what that trust gives away. A .git/config
+// can name programs for git to run (hooks, a file monitor, credential
+// helpers, an askpass or gpg program, ext:: remotes), and they would run as
+// Mr-DNA, with its Docker access. None of them is needed for a pull.
+var gitConfig = [][2]string{
+	{"safe.directory", "*"},
+	{"core.hooksPath", "/dev/null"},     // no hooks (post-merge, post-checkout, ...)
+	{"core.fsmonitor", "false"},         // no file-monitor program
+	{"core.askPass", ""},                // never a program for passwords (and no prompt either)
+	{"core.gitProxy", ""},               // no proxy program for git:// remotes
+	{"core.alternateRefsCommand", ""},   // no program to list alternates during fetch
+	{"credential.helper", ""},           // no credential helpers (an empty entry resets the list)
+	{"protocol.ext.allow", "never"},     // ext:: remotes run a command
+	{"merge.verifySignatures", "false"}, // no gpg program during the merge
+	{"log.showSignature", "false"},      // nor when listing the pulled commits
+	{"pull.rebase", "false"},            // --ff-only merges; never a rebase
+}
+
 // gitEnv is a minimal environment for git and ssh: no Mr-DNA secrets, a
-// writable HOME (the root filesystem is read-only), never a prompt, and
-// safe.directory=* because the checkout usually belongs to another user
-// (your login user on the host) than Mr-DNA's.
+// writable HOME (the root filesystem is read-only), never a prompt, and the
+// forced config above.
 func (a *App) gitEnv() []string {
 	ssh := "ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=" + a.cfg.GitKnownHosts
 	if a.cfg.GitSSHKey != "" {
 		ssh += " -o IdentitiesOnly=yes -i " + a.cfg.GitSSHKey
 	}
-	return []string{
+	env := []string{
 		"PATH=" + os.Getenv("PATH"), "HOME=/tmp", "TZ=" + os.Getenv("TZ"),
 		"GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=" + ssh,
-		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*",
+		fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(gitConfig)),
 	}
+	for i, kv := range gitConfig {
+		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, kv[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, kv[1]))
+	}
+	return env
 }
 
 func (a *App) git(ctx context.Context, dir string, args ...string) (string, error) {
@@ -233,11 +257,13 @@ func gitHint(out string) string {
 	return out
 }
 
-// stripCreds removes a password or token from a remote URL.
+// stripCreds removes the credentials from a remote URL: a user:password
+// pair, or a token used as the user name (https://TOKEN@github.com/...).
+// Only the conventional ssh user "git" is kept.
 func stripCreds(raw string) string {
 	if u, err := url.Parse(raw); err == nil && u.User != nil {
-		if _, has := u.User.Password(); has {
-			u.User = url.User(u.User.Username())
+		if _, has := u.User.Password(); has || u.User.Username() != "git" {
+			u.User = nil
 		}
 		return u.String()
 	}
