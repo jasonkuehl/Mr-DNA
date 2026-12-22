@@ -110,6 +110,8 @@ CREATE INDEX IF NOT EXISTS updates_key ON updates(key, status);
 CREATE TABLE IF NOT EXISTS overrides(key TEXT PRIMARY KEY, policy TEXT NOT NULL DEFAULT '', auto_level TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS skipped(key TEXT NOT NULL, version TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(key, version));
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, key TEXT NOT NULL, level TEXT NOT NULL, msg TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS builds(image TEXT NOT NULL, digest TEXT NOT NULL, released_at TEXT NOT NULL DEFAULT '',
+  first_seen TEXT NOT NULL, gone INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(image, digest));
 `)
 	if err != nil {
 		return nil, err
@@ -328,6 +330,60 @@ func (s *Store) RecentUpdates(limit int) ([]*Update, error) {
 func (s *Store) Skip(key, version string) error {
 	_, err := s.db.Exec(`INSERT OR IGNORE INTO skipped(key,version,at) VALUES(?,?,?)`, key, version, now())
 	return err
+}
+
+// ---- builds of floating tags (builds.go) ----
+
+// Build returns the recorded build digest of image (a tagged reference).
+func (s *Store) Build(image, digest string) (*TagBuild, error) {
+	var ra, fs string
+	err := s.db.QueryRow(`SELECT released_at, first_seen FROM builds WHERE image=? AND digest=?`, image, digest).Scan(&ra, &fs)
+	if err != nil {
+		return nil, err
+	}
+	b := &TagBuild{Digest: digest}
+	b.ReleasedAt, _ = time.Parse(time.RFC3339, ra)
+	b.FirstSeen, _ = time.Parse(time.RFC3339, fs)
+	return b, nil
+}
+
+// AddBuild records a build the first time it's seen (later calls keep the first).
+func (s *Store) AddBuild(image string, b TagBuild) error {
+	_, err := s.db.Exec(`INSERT OR IGNORE INTO builds(image, digest, released_at, first_seen) VALUES(?,?,?,?)`,
+		image, b.Digest, fmtTime(b.ReleasedAt), b.FirstSeen.UTC().Format(time.RFC3339))
+	return err
+}
+
+// Builds lists the builds of image still in the registry, oldest first.
+func (s *Store) Builds(image string) ([]TagBuild, error) {
+	rows, err := s.db.Query(`SELECT digest, released_at, first_seen FROM builds WHERE image=? AND gone=0 ORDER BY first_seen`, image)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TagBuild
+	for rows.Next() {
+		var b TagBuild
+		var ra, fs string
+		if err := rows.Scan(&b.Digest, &ra, &fs); err != nil {
+			return nil, err
+		}
+		b.ReleasedAt, _ = time.Parse(time.RFC3339, ra)
+		b.FirstSeen, _ = time.Parse(time.RFC3339, fs)
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// BuildGone marks a build the registry no longer has.
+func (s *Store) BuildGone(image, digest string) error {
+	_, err := s.db.Exec(`UPDATE builds SET gone=1 WHERE image=? AND digest=?`, image, digest)
+	return err
+}
+
+// PruneBuilds forgets builds first seen before t.
+func (s *Store) PruneBuilds(t time.Time) {
+	_, _ = s.db.Exec(`DELETE FROM builds WHERE first_seen < ?`, t.UTC().Format(time.RFC3339))
 }
 
 func (s *Store) IsSkipped(key, version string) bool {

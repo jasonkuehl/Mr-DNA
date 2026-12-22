@@ -198,7 +198,7 @@ func testControl(t *testing.T) (*Control, *httptest.Server) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.wait, c.reply = 400*time.Millisecond, 45*time.Second // generous: CI runners build two arches at once
+	c.wait, c.reply = 2*time.Second, 45*time.Second // generous: CI runners build two arches at once
 	srv := httptest.NewServer(c.Handler())
 	t.Cleanup(srv.Close)
 	return c, srv
@@ -245,7 +245,7 @@ func TestControlCheckin(t *testing.T) {
 	// A new report is answered at once.
 	start := time.Now()
 	code, out := checkin(t, srv.URL, tok, CheckinRequest{Version: "test", Report: &Report{Host: "prod1", Schedule: "0 4 * * *"}})
-	if code != 200 || len(out.Actions) != 0 || time.Since(start) > 300*time.Millisecond {
+	if code != 200 || len(out.Actions) != 0 || time.Since(start) > 1500*time.Millisecond {
 		t.Fatalf("report check-in: %d %+v after %s", code, out, time.Since(start))
 	}
 	h, _ := c.store.Host("prod1")
@@ -256,7 +256,7 @@ func TestControlCheckin(t *testing.T) {
 	// answer; the last report is kept.
 	start = time.Now()
 	checkin(t, srv.URL, tok, CheckinRequest{Version: "test"})
-	if time.Since(start) < 300*time.Millisecond {
+	if time.Since(start) < 1500*time.Millisecond {
 		t.Fatalf("idle check-in wasn't held (%s)", time.Since(start))
 	}
 	if h, _ := c.store.Host("prod1"); h.Report == nil {

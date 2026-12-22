@@ -113,10 +113,25 @@ like 1970 (reproducible builds), falls back to *first seen*. Someone who can pus
 repository could back-date a poisoned build to skip the wait. If you'd rather not trust it at all,
 set `MRDNA_COOLDOWN_FROM=seen` to count from when Mr-DNA first saw the version.
 
+### Tags that keep getting new builds
+
+A floating tag such as `latest`, `v3` or `1.27-alpine` may get a new build every day. If each new
+build started the 7 days again, an image that rebuilds that often would never be ready. So
+Mr-DNA remembers every build of the tag it has seen (its digest and release time) and offers:
+
+- the **newest build that has finished its cooldown**, even if the tag has moved on since, or
+- while none has, the build whose cooldown **ends first**.
+
+No build's clock ever restarts, and whatever gets deployed has had its full wait. The update says
+so when newer builds exist. Mr-DNA deploys that exact build by digest, so it needs the registry to
+still have it. If the registry has deleted it, Mr-DNA marks it gone and offers the next one.
+Builds older than the one you run are never offered, and the history is kept for 120 days.
+
 - **⚡ Update now** is the override: it applies immediately, still deploying the pinned digest, and
   is recorded on the update and in the log as `COOLDOWN OVERRIDE`, with who pressed it.
 - **Auto** updates also wait out the cooldown. They're announced when found, so you can Skip them.
-- A re-pushed tag is also caught at every check during the cooldown, not only at apply time.
+- A re-pushed **version** tag (`1.27.3` pointing at new bits) is caught at every check during the
+  cooldown, not only at apply time. Floating tags are expected to move (see above).
 
 ## Applying an update
 
