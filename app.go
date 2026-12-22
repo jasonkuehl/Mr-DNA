@@ -238,6 +238,8 @@ type offer struct {
 	level           Level
 	kind            string // overrides level.String(): KindFile
 	auto            bool
+	build           *TagBuild // floating tags: the chosen build (builds.go)
+	older           bool      // the chosen build isn't the tag's newest
 }
 
 // Check scans every target, records new updates, notifies, and applies the
@@ -397,6 +399,7 @@ func (a *App) checkPass(ctx context.Context, only map[string]bool) (int, []strin
 	a.fileMu.Lock()
 	a.fileImages = nil // read the compose files afresh
 	a.fileMu.Unlock()
+	a.store.PruneBuilds(time.Now().Add(-keepBuilds))
 	targets, err := a.Discover(ctx)
 	if err != nil {
 		log.Printf("check: %v", err)
@@ -480,10 +483,7 @@ func (a *App) cooldownStart(u *Update) time.Time {
 	if first.IsZero() {
 		first = u.CreatedAt
 	}
-	if a.cfg.CooldownFrom == "seen" || u.ReleasedAt.Before(releaseFloor) || !u.ReleasedAt.Before(first) {
-		return first
-	}
-	return u.ReleasedAt
+	return a.startOf(u.ReleasedAt, first)
 }
 
 func releasedText(u *Update) string {
@@ -597,6 +597,25 @@ func (a *App) verifyPin(ctx context.Context, u *Update, t *Target) bool {
 	if err != nil {
 		return false
 	}
+	if u.Kind == "digest" || u.Kind == KindFile {
+		// A floating tag moving on is expected (builds.go): what matters is
+		// that the build we waited for can still be pulled.
+		_, err := a.reg.HeadDigest(ctx, nt.Ref.Context().Digest(u.ToDigest))
+		if err == nil {
+			return true
+		}
+		if !isNotFound(err) {
+			log.Printf("%s: can't verify pinned digest (%v); will retry", u.Key, err)
+			return false
+		}
+		_ = a.store.BuildGone(nt.Ref.Name(), u.ToDigest)
+		msg := "this build was deleted from the registry; the next check offers another"
+		_ = a.store.SetStatus(u.ID, "superseded", msg, "")
+		u.Status, u.Detail = "superseded", msg
+		a.store.AddEvent(u.Key, "warn", fmt.Sprintf("build %s of %s: %s", shortDigest(u.ToDigest), img, msg))
+		a.notifyResult(u, "")
+		return false
+	}
 	cur, err := a.reg.HeadDigest(ctx, nt.Ref)
 	if err != nil {
 		log.Printf("%s: can't verify pinned digest (%v); will retry", u.Key, err)
@@ -604,12 +623,6 @@ func (a *App) verifyPin(ctx context.Context, u *Update, t *Target) bool {
 	}
 	if cur == u.ToDigest {
 		return true
-	}
-	if u.Kind == "digest" || u.Kind == KindFile {
-		_ = a.store.SetStatus(u.ID, "superseded", "an even newer build of the tag appeared; it gets its own cooldown", "")
-		u.Status = "superseded"
-		a.notifyResult(u, "")
-		return false
 	}
 	a.tagRepushed(u, cur)
 	return false
@@ -679,7 +692,11 @@ func (a *App) checkTarget(ctx context.Context, t *Target) ([]offer, error) {
 			return nil, fmt.Errorf("registry lookup for %s: %w", t.Image, err)
 		}
 		if !LocalHasDigest(img.RepoDigests, repo, remote) {
-			digestOffer = &offer{toTag: t.Tag, toDigest: remote, level: LevelDigest}
+			if b, ok := a.pickBuild(ctx, t, ref.Ref, remote, img); ok {
+				digestOffer = &offer{toTag: t.Tag, toDigest: b.Digest, level: LevelDigest, build: &b, older: b.Digest != remote}
+			}
+		} else {
+			a.noteRunning(ctx, t.Key, ref.Ref, img)
 		}
 	}
 
@@ -770,7 +787,14 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 			}
 			a.attachNotes(ctx, t, u, img.Config.Labels)
 		}
-		u.ReleasedAt = a.releaseTime(ctx, t, u, u.ToDigest)
+		if o.build != nil { // its clock started when the build did, not now
+			u.ReleasedAt, u.FirstSeen = o.build.ReleasedAt, o.build.FirstSeen
+		} else {
+			u.ReleasedAt = a.releaseTime(ctx, t, u, u.ToDigest)
+		}
+		if o.older {
+			u.Notes = "_Newer builds of this tag exist, still in their cooldown: this is the newest build that has finished it._\n\n" + u.Notes
+		}
 		switch {
 		case o.auto:
 			u.Status = "pending"

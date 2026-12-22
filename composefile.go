@@ -122,5 +122,9 @@ func (a *App) fileOffer(ctx context.Context, t *Target, cur ImageRef) (*offer, e
 	if nref.Ref.Context().Name() == cur.Ref.Context().Name() {
 		to = nref.Ref.TagStr()
 	}
-	return &offer{toTag: to, toDigest: d, kind: KindFile, auto: t.Policy == PolicyAuto}, nil
+	b, ok := a.pickBuild(ctx, t, nref.Ref, d, nil)
+	if !ok {
+		return nil, nil
+	}
+	return &offer{toTag: to, toDigest: b.Digest, kind: KindFile, auto: t.Policy == PolicyAuto, build: &b, older: b.Digest != d}, nil
 }
