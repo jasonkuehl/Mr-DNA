@@ -70,10 +70,12 @@ jobs:
 
       - name: Known vulnerabilities in Go dependencies (govulncheck)
         run: |
-          # Same Go image as the Dockerfile's build stage (Renovate keeps that one current).
+          # Same Go image as the Dockerfile's build stage (Renovate keeps that one current). The
+          # source goes in over stdin, like the linters: the job container can't bind-mount its files.
           img=$(sed -n 's/^FROM --platform=\$BUILDPLATFORM \(golang:[^ ]*\) AS build$/\1/p' Dockerfile)
           test -n "$img"
-          docker run --rm -v "$PWD:/src:ro" -w /src "$img" go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+          git archive --format=tar HEAD | docker run --rm -i "$img" \
+            sh -c 'mkdir /src && tar -x -C /src && cd /src && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...'
 
       - name: Build image
         run: |
