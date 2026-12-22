@@ -71,11 +71,57 @@ CREATE TABLE IF NOT EXISTS actions(id INTEGER PRIMARY KEY AUTOINCREMENT, host TE
   result TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, sent_at TEXT NOT NULL DEFAULT '', done_at TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS actions_host ON actions(host, status);
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, key TEXT NOT NULL, level TEXT NOT NULL, msg TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS discord_msgs(host TEXT NOT NULL, update_id INTEGER NOT NULL, msg_id TEXT NOT NULL,
+  sig TEXT NOT NULL DEFAULT '', final INTEGER NOT NULL DEFAULT 0, at TEXT NOT NULL, PRIMARY KEY(host, update_id));
+CREATE TABLE IF NOT EXISTS discord_seen(host TEXT PRIMARY KEY, events_at TEXT NOT NULL);
 `)
 	if err != nil {
 		return nil, err
 	}
+	// Finished messages are never edited again: forget them after a while.
+	_, _ = db.Exec(`DELETE FROM discord_msgs WHERE final=1 AND at < ?`, time.Now().Add(-90*24*time.Hour).UTC().Format(time.RFC3339))
 	return &CStore{db: db}, nil
+}
+
+// ---- the fleet Discord bot's memory (controldiscord.go) ----
+
+type DiscordMsg struct {
+	MsgID string
+	Sig   string
+	Final bool
+}
+
+func (s *CStore) DiscordMsg(host string, updateID int64) (*DiscordMsg, error) {
+	m := &DiscordMsg{}
+	err := s.db.QueryRow(`SELECT msg_id, sig, final FROM discord_msgs WHERE host=? AND update_id=?`, host, updateID).Scan(&m.MsgID, &m.Sig, &m.Final)
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+func (s *CStore) SaveDiscordMsg(host string, updateID int64, msgID, sig string, final bool) error {
+	_, err := s.db.Exec(`INSERT INTO discord_msgs(host, update_id, msg_id, sig, final, at) VALUES(?,?,?,?,?,?)
+ON CONFLICT(host, update_id) DO UPDATE SET msg_id=excluded.msg_id, sig=excluded.sig, final=excluded.final, at=excluded.at`,
+		host, updateID, msgID, sig, final, time.Now().UTC().Format(time.RFC3339))
+	return err
+}
+
+// DiscordEventsAt is the newest event of host already posted (known=false:
+// the bot hasn't seen this host yet).
+func (s *CStore) DiscordEventsAt(host string) (at time.Time, known bool) {
+	var v string
+	if s.db.QueryRow(`SELECT events_at FROM discord_seen WHERE host=?`, host).Scan(&v) != nil {
+		return time.Time{}, false
+	}
+	at, _ = time.Parse(time.RFC3339Nano, v)
+	return at, true
+}
+
+func (s *CStore) SetDiscordEventsAt(host string, at time.Time) error {
+	_, err := s.db.Exec(`INSERT INTO discord_seen(host, events_at) VALUES(?,?) ON CONFLICT(host) DO UPDATE SET events_at=excluded.events_at`,
+		host, at.UTC().Format(time.RFC3339Nano))
+	return err
 }
 
 // newToken: 32 random bytes. Only its SHA-256 is stored, so a copy of the
