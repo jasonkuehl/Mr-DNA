@@ -87,6 +87,10 @@ type App struct {
 	setup    []Finding // latest self-check
 	setupAt  time.Time
 	setupSig string
+
+	gitRepos  []GitRepo   // checkouts pulled at the last check (gitpull.go)
+	checkOnce sync.Once   // starts the queued-check loop (RequestCheck)
+	checkReq  chan string // queued check reasons; capacity 1, so requests coalesce
 }
 
 var cidRe = regexp.MustCompile(`/containers/([0-9a-f]{64})/`)
@@ -284,6 +288,24 @@ func (a *App) Check(ctx context.Context, reason string) {
 	a.RunSelfCheck(ctx, targets)
 }
 
+// RequestCheck runs a full check soon: now, or right after the one that's
+// running, so a git push during a check isn't missed. Requests made while
+// one is already queued are merged into it.
+func (a *App) RequestCheck(reason string) {
+	a.checkOnce.Do(func() {
+		a.checkReq = make(chan string, 1)
+		go func() {
+			for r := range a.checkReq {
+				a.Check(context.Background(), r)
+			}
+		}()
+	})
+	select {
+	case a.checkReq <- reason:
+	default: // one is queued already: it will see this push too
+	}
+}
+
 // Refresh re-reads the containers (images, labels, policies) without asking
 // any registry, so the dashboard and Control show changes made outside
 // Mr-DNA (new labels, a manual update, a new container) between checks.
@@ -408,6 +430,9 @@ func (a *App) checkPass(ctx context.Context, only map[string]bool) (int, []strin
 		return 0, nil
 	}
 	a.clearTargetError("docker")
+	if only == nil && a.cfg.GitPull {
+		a.pullRepos(ctx, targets) // before anything reads the compose files
+	}
 	if only != nil {
 		// keep previous results for targets we're not re-checking
 		prev := map[string]*Target{}
@@ -773,7 +798,13 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 		if u.Kind != "digest" && u.Kind != KindFile {
 			blocker = a.editBlocker(t)
 		}
-		if ex, err := a.store.FindUpdate(t.Key, t.Image, u.ToTag, u.ToDigest, "pending", "approved", "notify", "failed", "rolled_back", "applying", "blocked"); err == nil {
+		ex, err := a.store.FindUpdate(t.Key, t.Image, u.ToTag, u.ToDigest, "pending", "approved", "notify", "failed", "rolled_back", "applying", "blocked")
+		if err == nil && ex.Status != "applying" && (ex.Kind == KindFile) != (u.Kind == KindFile) {
+			// Same image, but one deploys the compose file as it is and the
+			// other edits it: a new offer (the old one is retired below).
+			err = sql.ErrNoRows
+		}
+		if err == nil {
 			keep[ex.ID] = true
 			a.reblock(ex, t, o, blocker)
 			if ex.ReleasedAt.IsZero() { // row from before release-time cooldowns

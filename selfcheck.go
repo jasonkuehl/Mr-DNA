@@ -247,7 +247,12 @@ func (a *App) SelfCheck(ctx context.Context, targets []*Target) []Finding {
 		add("error", fmt.Sprintf("Can't write to %s: the settings backup won't be saved. Make ./data writable by uid %d.", dir, os.Getuid()))
 	}
 
-	// 5. Security settings.
+	// 5. Stacks from git.
+	if a.cfg.GitPull {
+		out = append(out, a.gitSelfCheck(ctx, targets)...)
+	}
+
+	// 6. Security settings.
 	published := a.uiPublished(ctx)
 	for _, w := range securityWarnings(a.cfg, published) {
 		add("warn", w)

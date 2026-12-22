@@ -6,7 +6,7 @@ days (`7d`, `1d12h`; `0` turns it off; at most `365d`).
 
 - [Basics](#basics) · [Schedule and defaults](#schedule-and-defaults) · [Applying updates](#applying-updates)
 - [Discord](#discord) · [Release notes](#release-notes) · [Web UI and login](#web-ui-and-login)
-- [Docker connection](#docker-connection) · [Compose file settings](#compose-file-settings) · [Paths](#paths)
+- [Docker connection](#docker-connection) · [Compose file settings](#compose-file-settings) · [Stacks from git](#stacks-from-git) · [Paths](#paths)
 - [Container labels](#container-labels) · [Commands](#commands)
 
 Settings marked 🔑 are secrets. Each can also be read from a file with a `_FILE` suffix, e.g.
@@ -119,6 +119,18 @@ These are read by `docker compose` on the host when it starts Mr-DNA, not by Mr-
 | `docker-compose.yml` | the service; the same on every host |
 | `docker-compose.override.yml` | your host's extras: more stack folders, registry logins (copy the `.example`; gitignored) |
 | `docker-compose.socket-proxy.yml` | optional: reach Docker through a socket proxy instead of the socket |
+
+## Stacks from git
+
+Optional: keep git checkouts of your compose files up to date and deploy what changed. Setup,
+deploy keys and webhooks: [Stacks from git](git.md).
+
+| Setting | Default | |
+|---|---|---|
+| `MRDNA_GIT_PULL` | `false` | `git pull --ff-only` the checkouts holding watched compose files before each check |
+| `MRDNA_GIT_SSH_KEY` | – | private key for ssh remotes (a read-only deploy key) |
+| `MRDNA_GIT_KNOWN_HOSTS` | `known_hosts` in `git/` next to the database | ssh host keys; unknown hosts are added on first use |
+| `MRDNA_WEBHOOK_SECRET` 🔑 | – | enables `POST /hooks/git` for push webhooks (on a host or on Control) |
 
 ## Paths
 

@@ -186,6 +186,7 @@ check offers that as an update of kind **file**: `v3.5 → v3.6 (compose file)`.
 - Containers that share its network (`network_mode: service:x`) are recreated with it.
 
 Mr-DNA reads the files with `docker compose config`, so variables, env files and includes count.
+If the files live in git, Mr-DNA can also pull them before each check: see [Stacks from git](git.md).
 
 ## Updating Mr-DNA itself
 

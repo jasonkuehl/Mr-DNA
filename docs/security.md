@@ -117,6 +117,22 @@ Mr-DNA's own image: Alpine and Go base images pinned by digest, Go toolchain pin
 weekly for security fixes, published for linux/amd64 and linux/arm64. CI runs `go vet`, the tests,
 a smoke test and Dockerfile and shell linters on every build.
 
+## Stacks from git
+
+With `MRDNA_GIT_PULL` (off by default, see [Stacks from git](git.md)):
+
+- Mr-DNA only ever runs `git pull --ff-only`. It never commits, merges, rebases or pushes, so
+  **give its key read access only** (a deploy key without write access).
+- Mr-DNA doesn't edit files in a checkout it pulls; a newer version tag shows as blocked until the
+  repository changes. Whoever can push to that branch decides what the host runs, which is the
+  point, so protect the branch the way you protect your servers. The cooldown and digest pinning
+  still apply to every image a commit names.
+- git and ssh run with a minimal environment: none of Mr-DNA's secrets are passed to them.
+  Remote URLs are shown without passwords or tokens.
+- `POST /hooks/git` exists only when `MRDNA_WEBHOOK_SECRET` is set. Every request must be signed
+  with it (HMAC-SHA256 of the body, or GitLab's token), and failures count toward the same lockout
+  as bad logins. A valid push can only start a pull and a check, never apply anything.
+
 ## Release notes fetching
 
 Image labels are set by whoever built the image, so they could point Mr-DNA at an internal URL.

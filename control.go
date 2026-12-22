@@ -199,6 +199,7 @@ func (c *Control) Handler() http.Handler {
 	mux.Handle("GET /app.js", http.FileServerFS(static))
 	mux.HandleFunc("GET /healthz", func(rw http.ResponseWriter, _ *http.Request) { _, _ = rw.Write([]byte("ok\n")) })
 	mux.HandleFunc("POST "+checkinPath, c.checkin)
+	mux.HandleFunc("POST "+hookPath, c.gitHook) // signed by the git host, not a login
 	mux.HandleFunc("GET /{$}", c.fleet)
 	mux.HandleFunc("GET /hosts/new", c.addHost)
 	mux.HandleFunc("GET /host/{name}", c.host)
@@ -211,7 +212,7 @@ func (c *Control) Handler() http.Handler {
 	mux.HandleFunc("POST /api/hosts/{name}/updates/{id}/{action}", w(c.apiAction))
 	// Agents use their own token on the check-in, not a UI login.
 	return requireLogin(c.authn, secureHeaders(mux), func(r *http.Request) bool {
-		return r.URL.Path == "/healthz" || r.URL.Path == checkinPath
+		return r.URL.Path == "/healthz" || r.URL.Path == checkinPath || r.URL.Path == hookPath
 	})
 }
 
