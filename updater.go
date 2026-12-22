@@ -473,6 +473,12 @@ func (a *App) editBlocker(t *Target) string {
 			t.Image, strings.Join(t.Compose.ConfigFiles, ", "))
 	}
 	for _, f := range files {
+		if dir := a.pulledRepoOf(f); dir != "" {
+			return fmt.Sprintf("%s comes from the git checkout %s, which Mr-DNA pulls, so it doesn't edit it (that would break the next pull). "+
+				"Change the tag in the repository (a commit, or a Renovate PR); after the next pull Mr-DNA offers it as a compose file update.", f, dir)
+		}
+	}
+	for _, f := range files {
 		if err := syscall.Access(f, 2 /* W_OK */); err != nil {
 			why := "Mr-DNA's user can't write it"
 			if errors.Is(err, syscall.EROFS) {

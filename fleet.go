@@ -67,6 +67,8 @@ type Report struct {
 	LastCheck     time.Time `json:"last_check"`
 	Checking      bool      `json:"checking"`
 	Discord       bool      `json:"discord"`
+	GitPull       bool      `json:"git_pull,omitempty"`
+	GitRepos      []GitRepo `json:"git_repos,omitempty"`
 	DockerErr     string    `json:"docker_error,omitempty"`
 	Setup         []Finding `json:"setup,omitempty"`
 	Containers    []RTarget `json:"containers"`

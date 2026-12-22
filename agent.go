@@ -209,6 +209,7 @@ func (a *App) Report() *Report {
 		Host: a.cfg.HostName, Version: version, Schedule: a.cfg.Schedule,
 		DefaultPolicy: string(a.cfg.DefaultPolicy), DefaultAuto: a.cfg.DefaultAuto.String(), Cooldown: fmtCooldown(a.cfg.Cooldown),
 		LastCheck: last, Checking: checking, Discord: a.discord != nil, DockerErr: a.DockerError(), Setup: a.Setup(),
+		GitPull: a.cfg.GitPull, GitRepos: a.GitRepos(),
 		Containers: []RTarget{}, Open: []RUpdate{}, Recent: []RUpdate{}, Events: []Event{},
 	}
 	for _, t := range targets {
@@ -258,6 +259,10 @@ func (a *App) RunAction(act Action) (string, error) {
 	by := "control:" + act.By
 	switch act.Kind {
 	case ActCheck:
+		if act.By == hookBy { // a git push Control was told about: never dropped
+			a.RequestCheck("git push (via Control)")
+			return "Pull and check queued.", nil
+		}
 		if _, _, checking := a.Targets(); checking {
 			return "", errors.New("a check is already running")
 		}

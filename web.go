@@ -105,6 +105,7 @@ func (w *Web) Handler() http.Handler {
 	mux.HandleFunc("POST /api/check", w.write(w.apiCheck))
 	mux.HandleFunc("POST /api/updates/{id}/{action}", w.write(w.apiUpdate))
 	mux.HandleFunc("POST /api/settings", w.write(w.apiSettings))
+	mux.HandleFunc("POST "+hookPath, w.gitHook) // signed by the git host, not a login
 	return w.auth(secureHeaders(mux))
 }
 
@@ -124,7 +125,7 @@ func secureHeaders(h http.Handler) http.Handler {
 // auth; repeated failures lock the client IP out. Without users the UI is
 // read-only (writes are refused in write()).
 func (w *Web) auth(h http.Handler) http.Handler {
-	return requireLogin(w.authn, h, func(r *http.Request) bool { return r.URL.Path == "/healthz" })
+	return requireLogin(w.authn, h, func(r *http.Request) bool { return r.URL.Path == "/healthz" || r.URL.Path == hookPath })
 }
 
 // requireLogin wraps h in basic auth with lockout; open(r) = no login needed.

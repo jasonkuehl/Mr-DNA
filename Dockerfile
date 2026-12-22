@@ -29,7 +29,7 @@ LABEL org.opencontainers.image.title="Mr-DNA" \
 # `docker compose pull/up`, exactly like you would by hand.
 # apk upgrade: the pinned base still gets this week's Alpine security fixes
 # (CI rebuilds weekly).
-RUN apk upgrade --no-cache && apk add --no-cache docker-cli docker-cli-compose ca-certificates tzdata && mkdir -p /data /config/docker
+RUN apk upgrade --no-cache && apk add --no-cache docker-cli docker-cli-compose ca-certificates tzdata git openssh-client && mkdir -p /data /config/docker
 COPY --from=build /mr-dna /usr/local/bin/mr-dna
 # Runs as root by default: it needs the Docker socket (root-equivalent anyway)
 # and must be able to edit compose files. docker-compose.yml drops every

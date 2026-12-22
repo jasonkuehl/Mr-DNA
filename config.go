@@ -53,6 +53,12 @@ type Config struct {
 	ControlURL      string
 	ControlToken    string
 	ControlInsecure bool // allow plain http to a public address
+
+	// Stacks from git (optional, gitpull.go).
+	GitPull       bool   // git pull --ff-only the checkouts holding compose files before each check
+	GitSSHKey     string // private key for ssh remotes (a read-only deploy key)
+	GitKnownHosts string // ssh known_hosts; unknown hosts are added on first use
+	WebhookSecret string // POST /hooks/git: push webhooks signed with this start a pull + check
 }
 
 func env(k, def string) string {
@@ -79,11 +85,18 @@ func secretEnv(k string) (string, error) {
 }
 
 func envBool(k string, def bool) bool {
-	v, err := strconv.ParseBool(env(k, strconv.FormatBool(def)))
-	if err != nil {
-		return def
+	switch v := strings.ToLower(env(k, strconv.FormatBool(def))); v {
+	case "on", "yes":
+		return true
+	case "off", "no":
+		return false
+	default:
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return def
+		}
+		return b
 	}
-	return v
 }
 
 func envDur(k string, def time.Duration) (time.Duration, error) {
@@ -126,6 +139,9 @@ func LoadConfig() (*Config, error) {
 		ControlURL:      strings.TrimRight(env("MRDNA_CONTROL_URL", ""), "/"),
 		ControlToken:    sec("MRDNA_CONTROL_TOKEN"),
 		ControlInsecure: envBool("MRDNA_CONTROL_INSECURE", false),
+		GitPull:         envBool("MRDNA_GIT_PULL", false),
+		GitSSHKey:       env("MRDNA_GIT_SSH_KEY", ""),
+		WebhookSecret:   sec("MRDNA_WEBHOOK_SECRET"),
 	}
 	if serr != nil {
 		return nil, serr
@@ -199,6 +215,15 @@ func LoadConfig() (*Config, error) {
 		return nil, fmt.Errorf("MRDNA_COOLDOWN_FROM must be release or seen, not %q", c.CooldownFrom)
 	}
 	c.SettingsFile = env("MRDNA_SETTINGS_FILE", filepath.Join(filepath.Dir(c.DBPath), "mrdna-settings.json"))
+	c.GitKnownHosts = env("MRDNA_GIT_KNOWN_HOSTS", filepath.Join(filepath.Dir(c.DBPath), "git", "known_hosts"))
+	for k, p := range map[string]string{"MRDNA_GIT_SSH_KEY": c.GitSSHKey, "MRDNA_GIT_KNOWN_HOSTS": c.GitKnownHosts} {
+		if p != "" && !safePathRe.MatchString(p) {
+			return nil, fmt.Errorf("%s must be a plain absolute path (letters, digits, . _ - /), not %q", k, p)
+		}
+	}
+	if c.WebhookSecret != "" && len(c.WebhookSecret) < 16 {
+		return nil, fmt.Errorf("MRDNA_WEBHOOK_SECRET must be at least 16 characters (use a random one, e.g. openssl rand -hex 32)")
+	}
 	if strings.ContainsAny(c.HostName, "|") || c.HostName == "" {
 		return nil, fmt.Errorf("MRDNA_HOST_NAME must be set and must not contain '|'")
 	}

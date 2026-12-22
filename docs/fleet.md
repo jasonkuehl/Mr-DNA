@@ -223,6 +223,7 @@ For Control (`control.env`): the web settings (`MRDNA_UI_PASSWORD` or `MRDNA_UI_
 | Setting | Meaning |
 |---|---|
 | `MRDNA_CONTROL_DB` | Control's database file. Default `control.db` in the data folder (`/data`). A Control set up with 0.2.0 keeps using its `/data/mrdna.db`. |
+| `MRDNA_WEBHOOK_SECRET` | enables `POST /hooks/git`: a push webhook from your git host makes every host that pulls that repository pull and check. See [Stacks from git](git.md#push-webhooks). |
 
 ## Not in this version
 
