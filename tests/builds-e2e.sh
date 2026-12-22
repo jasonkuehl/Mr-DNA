@@ -65,6 +65,16 @@ echo "ok: app runs build R (20 days old), Mr-DNA running"
 
 sql() { python3 -I -c 'import sqlite3,sys; c=sqlite3.connect("file:"+sys.argv[1]+"?mode=ro",uri=True); [print("|".join(map(str,r))) for r in c.execute(sys.argv[2])]' "$DIR/data/mrdna.db" "$1"; }
 post() { curl -fsS --max-time 30 -u admin:$PW -H 'X-MrDNA: 1' -X POST "$AG$1" >/dev/null; }
+# check: start a check, waiting out one that's still running (409).
+check() {
+  local code=
+  for _ in $(seq 1 60); do
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -u admin:$PW -H 'X-MrDNA: 1' -X POST "$AG/api/check")
+    [ "$code" = 409 ] || break
+    sleep 1
+  done
+  [ "$code" = 200 ] || fail "check: HTTP $code"
+}
 # wait_row SQL: wait for the query to return a value, print it.
 wait_row() {
   local v=
@@ -73,14 +83,14 @@ wait_row() {
 }
 
 A=$(push a)
-post /api/check
+check
 id=$(wait_row "SELECT id FROM updates WHERE key='$P/app' AND status='pending' AND to_digest='$A'")
 [ -n "$id" ] || fail "build A ($A) not offered: $(sql "SELECT id,key,kind,status,to_digest,detail FROM updates WHERE key LIKE '$P/%'") builds: $(sql "SELECT image,digest,released_at FROM builds")"
 echo "ok: build A (10 days old) offered as #$id"
 
 B=$(push b)
 [ "$A" != "$B" ] || fail "A and B have the same digest"
-post /api/check
+check
 sleep 3
 open=$(sql "SELECT id||':'||to_digest FROM updates WHERE key='$P/app' AND status IN ('pending','approved','notify')")
 [ "$open" = "$id:$A" ] || fail "after build B (3 days old) the offer should still be A, got: $open"
