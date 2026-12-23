@@ -30,14 +30,14 @@
 {{define "c-buttons"}}{{$u := .U}}{{$p := printf "/api/hosts/%s/updates/%d" .Host $u.ID}}
 {{if or (eq $u.Status "pending") (eq $u.Status "notify") (eq $u.Status "failed") (eq $u.Status "rolled_back")}}
 <span class="btns">
-  <button class="btn sm go" data-post="{{$p}}/approve" title="{{if cooling $u.ReadyAt}}Applies by itself when the cooldown ends{{end}}">{{if and (ne $u.Status "pending") (ne $u.Status "notify")}}Retry{{else if cooling $u.ReadyAt}}Approve ⏳{{else}}Update{{end}}</button>
-  {{if cooling $u.ReadyAt}}<button class="btn sm warn" data-post="{{$p}}/now" data-confirm="Update {{$u.Key}} on {{.Host}} now, before the cooldown ends? This is recorded as an override.">⚡ Update now</button>{{end}}
+  <button class="btn sm go" data-post="{{$p}}/approve" title="{{if cooling $u.ReadyAt}}Queues it: applies by itself when the cooldown ends, {{when $u.ReadyAt}}{{end}}">{{if and (ne $u.Status "pending") (ne $u.Status "notify")}}Retry{{else if cooling $u.ReadyAt}}Approve ⏳{{else}}Update{{end}}</button>
+  {{if cooling $u.ReadyAt}}<button class="btn sm warn" data-post="{{$p}}/now" data-confirm="Update {{$u.Key}} on {{.Host}} now, skipping the {{until $u.ReadyAt}} left of its cooldown? This is recorded as an override." title="Skips the rest of the cooldown and applies right away (recorded as an override)">⚡ Update now</button>{{end}}
   <button class="btn sm" data-post="{{$p}}/skip">Skip</button>
 </span>
 {{else if eq $u.Status "approved"}}
 <span class="muted small">by {{$u.ApprovedBy}}, applies {{when $u.ReadyAt}}</span>
 <span class="btns">
-  <button class="btn sm warn" data-post="{{$p}}/now" data-confirm="Update {{$u.Key}} on {{.Host}} now, before the cooldown ends? This is recorded as an override.">⚡ Update now</button>
+  <button class="btn sm warn" data-post="{{$p}}/now" data-confirm="Update {{$u.Key}} on {{.Host}} now, skipping the {{until $u.ReadyAt}} left of its cooldown? This is recorded as an override." title="Skips the rest of the cooldown and applies right away (recorded as an override)">⚡ Update now</button>
   <button class="btn sm" data-post="{{$p}}/skip">Skip</button>
 </span>
 {{else if eq $u.Status "blocked"}}
@@ -46,7 +46,7 @@
 {{end}}{{end}}
 
 {{define "c-update"}}{{template "kind" .U.Kind}} {{.U.Label}} <span class="pill p-{{slug .U.Status}}">{{status .U.Status}}</span>
-{{if cooling .U.ReadyAt}}<span class="pill p-cooldown" title="Cooldown ends {{when .U.ReadyAt}}">⏳ {{until .U.ReadyAt}}</span>{{end}}
+{{if cooling .U.ReadyAt}}<span class="pill p-cooldown" title="Cooldown: Approve applies it by itself {{when .U.ReadyAt}}; ⚡ Update now skips the wait">⏳ waits {{until .U.ReadyAt}}</span>{{end}}
 {{if and .U.Auto (eq .U.Status "pending")}}<span class="muted small">auto</span>{{end}}
 {{if .U.NotesURL}}<a class="small" href="{{.U.NotesURL}}" rel="noopener noreferrer" target="_blank">notes</a>{{end}}{{end}}
 

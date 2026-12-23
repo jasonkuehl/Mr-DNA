@@ -20,7 +20,7 @@
   {{if or (eq .U.Status "pending") (eq .U.Status "notify") (eq .U.Status "approved") (eq .U.Status "failed") (eq .U.Status "rolled_back")}}
   <div class="btns">
     {{if ne .U.Status "approved"}}<button class="btn go" data-post="/api/updates/{{.U.ID}}/approve" {{if .ReadOnly}}disabled{{end}}>{{if and (ne .U.Status "pending") (ne .U.Status "notify")}}Retry update{{else if cooling .U.ReadyAt}}Approve (applies after cooldown){{else}}Update now{{end}}</button>{{end}}
-    {{if cooling .U.ReadyAt}}<button class="btn warn" data-post="/api/updates/{{.U.ID}}/now" data-confirm="Update now, before the cooldown ends? This is recorded as an override." {{if .ReadOnly}}disabled{{end}}>⚡ Update now (override cooldown)</button>{{end}}
+    {{if cooling .U.ReadyAt}}<button class="btn warn" data-post="/api/updates/{{.U.ID}}/now" data-confirm="Update now, skipping the {{until .U.ReadyAt}} left of the cooldown? This is recorded as an override." title="Skips the rest of the cooldown and applies right away (recorded as an override)" {{if .ReadOnly}}disabled{{end}}>⚡ Update now (override cooldown)</button>{{end}}
     {{if and (ne .U.Kind "major") (ne .U.Kind "file") (ne .U.Status "approved")}}<button class="btn" data-post="/api/updates/{{.U.ID}}/auto" {{if .ReadOnly}}disabled{{end}}>Approve + auto ≤ {{.U.Kind}} from now</button>{{end}}
     <button class="btn" data-post="/api/updates/{{.U.ID}}/skip" {{if .ReadOnly}}disabled{{end}}>Skip this version</button>
   </div>

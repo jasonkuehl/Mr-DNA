@@ -102,6 +102,10 @@ Most poisoned images and hijacked releases are found and pulled within days. So 
 version waits **7 days** before it can apply (`MRDNA_COOLDOWN`, per container with
 `mrdna.cooldown` or the Settings panel, `0` turns it off).
 
+The ⏳ pill on an update shows how long it still waits. **Approve** queues it for then; **⚡ Update
+now** skips what's left of the wait for that one update, and is recorded as an override with your
+name. A container that should never wait gets `mrdna.cooldown: "0"`.
+
 ![Cooldown timeline: on day 0 the version appears and its digest is pinned; on day 2 you approve; on day 7 Mr-DNA checks the tag still points to the pinned digest, then deploys it, or retires it with a warning if the tag was re-pushed](img/cooldown.svg)
 
 The clock starts when the version was **released**: the build time recorded in the image
