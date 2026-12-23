@@ -5,6 +5,7 @@
   <dl class="meta">
     <dt>Status</dt><dd><span class="pill p-{{slug .U.Status}}">{{status .U.Status}}</span>{{if .U.By}} by {{.U.By}}{{end}} · {{ago .U.UpdatedAt}}</dd>
     <dt>Image</dt><dd><code>{{.U.Image}}</code></dd>
+    {{if .U.Security}}<dt>Security</dt><dd>🛡️ the release notes mention a security fix{{if and .U.Auto (eq .U.Status "pending")}} · applies by itself when the cooldown ends (security lane){{end}}</dd>{{end}}
     {{if .U.FromDigest}}<dt>Current digest</dt><dd><code>{{short .U.FromDigest}}</code></dd>{{end}}
     {{if .U.ToDigest}}<dt>Pinned digest</dt><dd><code title="{{.U.ToDigest}}">{{short .U.ToDigest}}</code> <span class="muted small">only this exact image will be deployed</span></dd>{{end}}
     <dt>Released</dt><dd>{{if released .U.ReleasedAt}}{{when .U.ReleasedAt}}{{else}}<span class="muted">unknown (no build time in the image)</span>{{end}}</dd>

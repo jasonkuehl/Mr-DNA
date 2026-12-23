@@ -224,6 +224,9 @@ func (a *App) resolvePolicy(t *Target) {
 		t.ReleaseRepo, t.RepoSrc = o.ReleaseRepo, "override"
 	}
 	t.Cooldown, t.CooldownSrc = a.cfg.Cooldown, "default"
+	if trustedRegistry(t.Image, a.cfg.TrustedRegistries) {
+		t.Cooldown, t.CooldownSrc = a.cfg.TrustedCooldown, "trusted registry"
+	}
 	if v := t.Labels[LabelCooldown]; v != "" {
 		if d, err := parseCooldown(v); err == nil {
 			t.Cooldown, t.CooldownSrc = d, "label"
@@ -491,6 +494,9 @@ func (a *App) fillReady(u *Update) {
 	if t := a.target(u.Key); t != nil {
 		cd = t.Cooldown
 	}
+	if a.cfg.SecurityLane && u.Security && a.cfg.SecurityCooldown < cd {
+		cd = a.cfg.SecurityCooldown // a security fix never waits longer than an ordinary update
+	}
 	u.ReadyAt = a.cooldownStart(u).Add(cd)
 }
 
@@ -580,7 +586,7 @@ func (a *App) processDue(ctx context.Context, only map[string]bool) []string {
 		if t == nil || t.Image != u.Image {
 			continue // container gone or changed: the next check retires this row
 		}
-		if u.Status == "pending" && u.Auto && t.Policy != PolicyAuto {
+		if u.Status == "pending" && u.Auto && t.Policy != PolicyAuto && !a.securityAuto(u, t) {
 			continue // policy changed away from auto: now it needs a click
 		}
 		if !a.ready(u) {
@@ -831,6 +837,12 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 		if o.older {
 			u.Notes = "_Newer builds of this tag exist, still in their cooldown: this is the newest build that has finished it._\n\n" + u.Notes
 		}
+		if a.cfg.SecurityLane && securityRelease(u.Notes, a.cfg.SecurityMarkers) {
+			u.Security = true
+			if a.securityAuto(u, t) {
+				u.Auto = true
+			}
+		}
 		u.Status = openStatus(t, o)
 		if blocker != "" {
 			u.Status, u.Detail = "blocked", blocker
@@ -841,8 +853,8 @@ func (a *App) recordOffers(ctx context.Context, t *Target, offers []offer) {
 		}
 		keep[u.ID] = true
 		a.fillReady(u)
-		a.store.AddEvent(t.Key, "info", fmt.Sprintf("%s update found: %s (digest %s, %s, cooldown until %s)",
-			u.Kind, u.Label(), shortDigest(u.ToDigest), releasedText(u), u.ReadyAt.Local().Format("Jan 2 15:04")))
+		a.store.AddEvent(t.Key, "info", fmt.Sprintf("%s%s update found: %s (digest %s, %s, cooldown until %s)",
+			securityTag(u), u.Kind, u.Label(), shortDigest(u.ToDigest), releasedText(u), u.ReadyAt.Local().Format("Jan 2 15:04")))
 		a.notifyNew(u, t)
 	}
 	// Anything still open for this key that wasn't offered this time is stale:

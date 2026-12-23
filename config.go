@@ -12,22 +12,28 @@ import (
 )
 
 type Config struct {
-	HostName      string
-	DockerHost    string // unix:///path or tcp://host:port
-	DBPath        string
-	Listen        string
-	Schedule      string
-	CheckOnStart  bool
-	DefaultPolicy Policy
-	DefaultAuto   Level
-	LabelEnable   bool
-	HealthTimeout time.Duration
-	StableFor     time.Duration
-	Cleanup       bool
-	Platform      string
-	Cooldown      time.Duration // new releases wait this long before they can apply (override possible)
-	CooldownFrom  string        // release (image build time, default) | seen (when Mr-DNA first saw it)
-	SettingsFile  string        // JSON copy of UI settings + skipped versions
+	HostName          string
+	DockerHost        string // unix:///path or tcp://host:port
+	DBPath            string
+	Listen            string
+	Schedule          string
+	CheckOnStart      bool
+	DefaultPolicy     Policy
+	DefaultAuto       Level
+	LabelEnable       bool
+	HealthTimeout     time.Duration
+	StableFor         time.Duration
+	Cleanup           bool
+	Platform          string
+	Cooldown          time.Duration // new releases wait this long before they can apply (override possible)
+	CooldownFrom      string        // release (image build time, default) | seen (when Mr-DNA first saw it)
+	TrustedRegistries []string      // registry hosts whose images wait TrustedCooldown instead (securitylane.go)
+	TrustedCooldown   time.Duration
+	SecurityLane      bool     // releases whose notes mention a security fix: own cooldown, apply by themselves
+	SecurityMarkers   []string // lower-cased substrings that mark such a release
+	SecurityCooldown  time.Duration
+	SecurityAutoLevel Level
+	SettingsFile      string // JSON copy of UI settings + skipped versions
 
 	DiscordToken   string
 	DiscordChannel string
@@ -213,6 +219,22 @@ func LoadConfig() (*Config, error) {
 	case "release", "seen":
 	default:
 		return nil, fmt.Errorf("MRDNA_COOLDOWN_FROM must be release or seen, not %q", c.CooldownFrom)
+	}
+	for _, h := range splitList(env("MRDNA_TRUSTED_REGISTRIES", "")) {
+		c.TrustedRegistries = append(c.TrustedRegistries, strings.ToLower(h))
+	}
+	if c.TrustedCooldown, err = parseCooldown(env("MRDNA_TRUSTED_COOLDOWN", "0")); err != nil {
+		return nil, fmt.Errorf("MRDNA_TRUSTED_COOLDOWN: %w", err)
+	}
+	c.SecurityLane = envBool("MRDNA_SECURITY_LANE", false)
+	for _, m := range splitList(env("MRDNA_SECURITY_MARKERS", defaultSecurityMarkers)) {
+		c.SecurityMarkers = append(c.SecurityMarkers, strings.ToLower(m))
+	}
+	if c.SecurityCooldown, err = parseCooldown(env("MRDNA_SECURITY_COOLDOWN", "0")); err != nil {
+		return nil, fmt.Errorf("MRDNA_SECURITY_COOLDOWN: %w", err)
+	}
+	if c.SecurityAutoLevel, ok = parseLevel(env("MRDNA_SECURITY_AUTO_LEVEL", "patch")); !ok {
+		return nil, fmt.Errorf("MRDNA_SECURITY_AUTO_LEVEL must be none, digest, patch, minor or major")
 	}
 	c.SettingsFile = env("MRDNA_SETTINGS_FILE", filepath.Join(filepath.Dir(c.DBPath), "mrdna-settings.json"))
 	c.GitKnownHosts = env("MRDNA_GIT_KNOWN_HOSTS", filepath.Join(filepath.Dir(c.DBPath), "git", "known_hosts"))

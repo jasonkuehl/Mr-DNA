@@ -114,6 +114,7 @@ New image versions are the main risk an updater adds. Mr-DNA's defences:
 | **Re-push detection**: the tag is re-checked at every check and right before unattended applies | quiet replacement of a version during its cooldown (⚠️ alert, fresh cooldown) |
 | **Deployed-digest check** after the update | compose pulling something other than what was approved; rolls back |
 | **Overrides are recorded**: who pressed Update now, and when | unaccountable early updates |
+| **Shorter lanes are opt-in** (`MRDNA_TRUSTED_REGISTRIES`, `MRDNA_SECURITY_LANE`): images from registries you run, and releases whose notes name a security fix, can wait less and apply by themselves | the other risk: days of exposure to a published vulnerability while its fix sits in the cooldown. A security release is never made to wait *longer*, and `notify` containers are left alone |
 
 Mr-DNA's own image: Alpine and Go base images pinned by digest, Go toolchain pinned, rebuilt
 weekly for security fixes, published for linux/amd64 and linux/arm64. CI runs `go vet`, the tests,

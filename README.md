@@ -20,7 +20,7 @@ release notes and **Approve / Skip / Update now** buttons. Approved updates go t
 | 🔍 **Finds** | rebuilt images under the same tag (new digest) **and** newer version tags: `1.26.1` → `1.26.3` (patch), `1.27.0` (minor), `2.0.0` (major) |
 | 💬 **Asks** | one Discord message per update: Approve · Skip version · Approve + auto from now · Notes |
 | 📜 **Explains** | release notes from GitHub or Gitea, covering every release between your version and the new one |
-| ⏳ **Waits** | new releases sit in a 7-day cooldown before they can apply, even once approved. **⚡ Update now** overrides it |
+| ⏳ **Waits** | new releases sit in a 7-day cooldown before they can apply, even once approved. **⚡ Update now** overrides it; opt-in shorter lanes for your own registry and for security fixes |
 | 📌 **Pins** | deploys the exact digest you reviewed; a tag that is re-pushed in the meantime is caught and flagged |
 | 🛠️ **Applies** | compose services: edits the `image:` line, then `docker compose up -d`. Plain containers: recreated with the same settings |
 | 🛟 **Protects** | waits for the new container to be healthy; if it isn't, restores the old version and alerts Discord with redacted logs |

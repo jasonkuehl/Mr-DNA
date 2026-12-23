@@ -8,6 +8,21 @@ PR title says `#minor` or `#major`). Its notes are on the
 [releases page](https://github.com/jasonkuehl/Mr-DNA/releases): the PR's description, or a
 section here when a PR adds one for its version.
 
+## [0.10.0] - 2026-12-22
+
+### Added
+
+- **Trusted registries.** `MRDNA_TRUSTED_REGISTRIES` names registry hosts you run yourself; their
+  images wait `MRDNA_TRUSTED_COOLDOWN` (default `0`) instead of `MRDNA_COOLDOWN`. A
+  `mrdna.cooldown` label or a Settings value still wins; the Settings panel shows the source as
+  *trusted registry*.
+- **Security lane** (`MRDNA_SECURITY_LANE=true`). A release whose notes contain one of
+  `MRDNA_SECURITY_MARKERS` (default `[security],CVE-,GHSA-`) is marked 🛡️ everywhere, waits
+  `MRDNA_SECURITY_COOLDOWN` (default `0`, never longer than the container's own cooldown) and, up
+  to `MRDNA_SECURITY_AUTO_LEVEL` (default `patch`), applies by itself once that wait is over, for
+  `approve` containers too. `notify` and `ignore` are left alone. Both lanes are off until set.
+  Control shows the mark too (new `security` field in the host report).
+
 ## [0.3.0] - 2026-12-21
 
 ### Changed

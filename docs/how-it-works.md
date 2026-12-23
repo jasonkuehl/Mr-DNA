@@ -138,6 +138,26 @@ Builds older than the one you run are never offered, and the history is kept for
 - A re-pushed **version** tag (`1.27.3` pointing at new bits) is caught at every check during the
   cooldown, not only at apply time. Floating tags are expected to move (see above).
 
+### Shorter lanes: your own registry, and security fixes
+
+Both are off until you turn them on, and neither touches `notify` or `ignore` containers.
+
+**Trusted registries.** The cooldown guards against a poisoned upstream release. An image your own
+CI built and pushed to your own registry doesn't need that wait, so `MRDNA_TRUSTED_REGISTRIES`
+(registry hosts, comma-separated; `docker.io` means Docker Hub) gives those images
+`MRDNA_TRUSTED_COOLDOWN` (default `0`) instead. The Settings panel shows the cooldown as
+*trusted registry*; a `mrdna.cooldown` label or a saved Settings value still wins. Trust here means
+you trust who can push to that registry: anyone who can is already able to change what you run.
+
+**Security lane.** With `MRDNA_SECURITY_LANE=true`, a release whose notes contain one of
+`MRDNA_SECURITY_MARKERS` (default `[security],CVE-,GHSA-`, case ignored) is marked 🛡️ in Discord,
+the web UI and Control, waits `MRDNA_SECURITY_COOLDOWN` (default `0`; never longer than the
+container's own cooldown), and up to `MRDNA_SECURITY_AUTO_LEVEL` (default `patch`) applies by itself
+once that wait is over, for `approve` containers too. Bigger security releases are posted as
+usual and wait for your click. The Discord message says so, and **Skip** still works while it
+waits. The lane reads the notes Mr-DNA fetched: an image with no release notes, or notes that
+don't mention the fix, takes the ordinary path.
+
 ## Applying an update
 
 Mr-DNA never pulls "whatever the tag is now". It pulls the digest you reviewed, tags it locally,

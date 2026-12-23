@@ -80,6 +80,7 @@ h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: .08em; color: v
 .p-saved { color: var(--blue); border-color: #2c4f8a; font-size: .7rem; }
 .btn.warn { background: #4a2a10; border-color: var(--orange); }
 .p-cooldown { color: #9cc3ff; border-color: #2c4f8a; }
+.p-security { color: #f3c969; border-color: #8a6a1e; }
 .p-approved { color: #9cc3ff; border-color: #2c4f8a; }
 .alert { margin-top: 18px; padding: 12px 16px; border: 1px solid var(--red); border-radius: 10px; background: #2a1312; color: #ffd1cd; }
 .warnbox { border-color: var(--orange); background: #2a1d0c; color: #ffe2b8; }

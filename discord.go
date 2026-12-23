@@ -92,6 +92,9 @@ func (d *Discord) embed(u *Update, t *Target) *discordgo.MessageEmbed {
 		&discordgo.MessageEmbedField{Name: "Image", Value: "`" + u.Image + "`", Inline: true},
 		&discordgo.MessageEmbedField{Name: "Change", Value: strings.ToUpper(u.Kind), Inline: true},
 	)
+	if u.Security {
+		e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "🛡️ Security", Value: "The release notes mention a security fix", Inline: true})
+	}
 	if t != nil {
 		pol := string(t.Policy)
 		if t.Policy == PolicyAuto {
@@ -121,7 +124,11 @@ func (d *Discord) embed(u *Update, t *Target) *discordgo.MessageEmbed {
 	switch u.Status {
 	case "pending":
 		if u.Auto && time.Now().Before(u.ReadyAt) {
-			e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Status", Value: "🤖 Auto-update queued: applies when the cooldown ends. Skip it, or Update now."})
+			msg := "🤖 Auto-update queued: applies when the cooldown ends. Skip it, or Update now."
+			if u.Security {
+				msg = "🛡️ Security fix: applies by itself when its cooldown ends (security lane). Skip it, or Update now."
+			}
+			e.Fields = append(e.Fields, &discordgo.MessageEmbedField{Name: "Status", Value: msg})
 		}
 	case "approved":
 		e.Color = colDigest
