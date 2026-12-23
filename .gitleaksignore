@@ -5,3 +5,9 @@
 60b12bc948105ad7be47084c905d8b9e1683dea2:security_test.go:generic-api-key:140
 0d8d8a05e6be9fa48aa0afddce7aa8b34f357e93:docs/examples.md:discord-client-id:395
 0d8d8a05e6be9fa48aa0afddce7aa8b34f357e93:docs/examples.md:discord-client-id:396
+# Example Discord user ID in the Control setup docs (commit 69075e3): a placeholder, not a secret
+69075e3ccee110f11f60e90ed5599819d0ff98ad:control.env.example:discord-client-id:39
+69075e3ccee110f11f60e90ed5599819d0ff98ad:docs/fleet.md:discord-client-id:183
+# Webhook secret used as test data in hooks_test.go (commit 1ea0626): fake, ends in "-test"
+1ea06266f693febecfefdda01d47defaad9a6562:hooks_test.go:generic-api-key:22
+1ea06266f693febecfefdda01d47defaad9a6562:hooks_test.go:generic-api-key:98
