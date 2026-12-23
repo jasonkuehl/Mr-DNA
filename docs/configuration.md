@@ -32,6 +32,12 @@ Settings marked 🔑 are secrets. Each can also be read from a file with a `_FIL
 | `MRDNA_LABEL_ENABLE` | `false` | `true` = only watch containers labelled `mrdna.enable=true` |
 | `MRDNA_COOLDOWN` | `7d` | how long a new version waits before it can apply ([details](how-it-works.md#cooldown-and-digest-pinning)) |
 | `MRDNA_COOLDOWN_FROM` | `release` | when the wait starts: `release` = the image's build time (never later than first seen) · `seen` = when Mr-DNA first saw it |
+| `MRDNA_TRUSTED_REGISTRIES` | – | registry hosts you run yourself (`git.example.com`, `docker.io` for Docker Hub): their images wait `MRDNA_TRUSTED_COOLDOWN` instead; a label or Settings value still wins ([details](how-it-works.md#shorter-lanes-your-own-registry-and-security-fixes)) |
+| `MRDNA_TRUSTED_COOLDOWN` | `0` | the wait for images from trusted registries |
+| `MRDNA_SECURITY_LANE` | `false` | `true` = a release whose notes mention a security fix waits `MRDNA_SECURITY_COOLDOWN` and, up to `MRDNA_SECURITY_AUTO_LEVEL`, applies by itself for `approve` and `auto` containers (`notify` and `ignore` are left alone) |
+| `MRDNA_SECURITY_MARKERS` | `[security],CVE-,GHSA-` | what marks such a release: any of these in the release notes, case ignored |
+| `MRDNA_SECURITY_COOLDOWN` | `0` | the wait for security releases; never longer than the container's own cooldown |
+| `MRDNA_SECURITY_AUTO_LEVEL` | `patch` | the biggest security release that applies by itself: `none` · `digest` · `patch` · `minor` · `major` |
 
 ## Applying updates
 

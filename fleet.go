@@ -106,6 +106,7 @@ type RUpdate struct {
 	Kind       string    `json:"kind"`
 	Status     string    `json:"status"`
 	Auto       bool      `json:"auto,omitempty"`
+	Security   bool      `json:"security,omitempty"`
 	ToDigest   string    `json:"to_digest,omitempty"`
 	ReadyAt    time.Time `json:"ready_at"`
 	ApprovedBy string    `json:"approved_by,omitempty"`
@@ -123,7 +124,7 @@ func reportLabel(k string) bool {
 
 func toRUpdate(u *Update) RUpdate {
 	return RUpdate{
-		ID: u.ID, Key: u.Key, Image: u.Image, Label: u.Label(), Kind: u.Kind, Status: u.Status, Auto: u.Auto,
+		ID: u.ID, Key: u.Key, Image: u.Image, Label: u.Label(), Kind: u.Kind, Status: u.Status, Auto: u.Auto, Security: u.Security,
 		ToDigest: u.ToDigest, ReadyAt: u.ReadyAt, ApprovedBy: u.ApprovedBy, By: u.By, NotesURL: u.NotesURL,
 		Detail: truncate(redact(u.Detail), 2000), UpdatedAt: u.UpdatedAt,
 	}

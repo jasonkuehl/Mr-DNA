@@ -22,6 +22,7 @@ type Update struct {
 	Kind       string // digest | patch | minor | major
 	Status     string // pending | approved | applying | applied | failed | rolled_back | skipped | superseded | notify
 	Auto       bool
+	Security   bool // the release notes mention a security fix (MRDNA_SECURITY_LANE)
 	// Supply chain: the cooldown clock starts when ToDigest was released (its
 	// image's build time, never later than FirstSeen), or with
 	// MRDNA_COOLDOWN_FROM=seen when Mr-DNA first saw it. ToDigest is what
@@ -123,7 +124,7 @@ CREATE TABLE IF NOT EXISTS builds(image TEXT NOT NULL, digest TEXT NOT NULL, rel
 	}
 	for _, col := range []string{"first_seen TEXT NOT NULL DEFAULT ''", "approved_by TEXT NOT NULL DEFAULT ''",
 		"approved_at TEXT NOT NULL DEFAULT ''", "override INTEGER NOT NULL DEFAULT 0", "deployed_digest TEXT NOT NULL DEFAULT ''",
-		"released_at TEXT NOT NULL DEFAULT ''"} {
+		"released_at TEXT NOT NULL DEFAULT ''", "security INTEGER NOT NULL DEFAULT 0"} {
 		_, _ = db.Exec(`ALTER TABLE updates ADD COLUMN ` + col)
 	}
 	_, _ = db.Exec(`UPDATE updates SET first_seen=created_at WHERE first_seen=''`)
@@ -135,14 +136,14 @@ CREATE TABLE IF NOT EXISTS builds(image TEXT NOT NULL, digest TEXT NOT NULL, rel
 }
 
 const updCols = `id,key,container,image,from_tag,to_tag,from_digest,to_digest,kind,status,auto,notes,notes_url,discord_msg,detail,by,created_at,updated_at,
-first_seen,approved_by,approved_at,override,deployed_digest,released_at`
+first_seen,approved_by,approved_at,override,deployed_digest,released_at,security`
 
 func scanUpdate(row interface{ Scan(...any) error }) (*Update, error) {
 	u := &Update{}
 	var c, up, fs, aa, ra string
 	err := row.Scan(&u.ID, &u.Key, &u.Container, &u.Image, &u.FromTag, &u.ToTag, &u.FromDigest, &u.ToDigest,
 		&u.Kind, &u.Status, &u.Auto, &u.Notes, &u.NotesURL, &u.DiscordMsg, &u.Detail, &u.By, &c, &up,
-		&fs, &u.ApprovedBy, &aa, &u.Override, &u.DeployedDigest, &ra)
+		&fs, &u.ApprovedBy, &aa, &u.Override, &u.DeployedDigest, &ra, &u.Security)
 	if err != nil {
 		return nil, err
 	}
@@ -175,9 +176,9 @@ func (s *Store) InsertUpdate(u *Update) error {
 	if u.FirstSeen.IsZero() {
 		u.FirstSeen = time.Now().UTC()
 	}
-	res, err := s.db.Exec(`INSERT INTO updates(key,container,image,from_tag,to_tag,from_digest,to_digest,kind,status,auto,notes,notes_url,detail,by,created_at,updated_at,first_seen,released_at)
-VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, u.Key, u.Container, u.Image, u.FromTag, u.ToTag, u.FromDigest, u.ToDigest,
-		u.Kind, u.Status, u.Auto, u.Notes, u.NotesURL, u.Detail, u.By, t, t, u.FirstSeen.Format(time.RFC3339), fmtTime(u.ReleasedAt))
+	res, err := s.db.Exec(`INSERT INTO updates(key,container,image,from_tag,to_tag,from_digest,to_digest,kind,status,auto,notes,notes_url,detail,by,created_at,updated_at,first_seen,released_at,security)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, u.Key, u.Container, u.Image, u.FromTag, u.ToTag, u.FromDigest, u.ToDigest,
+		u.Kind, u.Status, u.Auto, u.Notes, u.NotesURL, u.Detail, u.By, t, t, u.FirstSeen.Format(time.RFC3339), fmtTime(u.ReleasedAt), u.Security)
 	if err != nil {
 		return err
 	}

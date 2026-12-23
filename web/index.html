@@ -92,7 +92,7 @@
           <input name="TagPattern" value="{{$o.TagPattern}}" placeholder="{{if eq .PatternSrc "label"}}label: {{.TagPattern}}{{else}}e.g. ^16\.{{end}}" maxlength="200" {{if $.ReadOnly}}disabled{{end}} spellcheck="false">
         </label>
         <label>Cooldown before an update can apply
-          <input name="Cooldown" value="{{$o.Cooldown}}" placeholder="{{if eq .CooldownSrc "label"}}label: {{cooldown .Cooldown}}{{else}}default {{cooldown $.DefaultCooldown}} · e.g. 3d, 36h, 0{{end}}" maxlength="20" {{if $.ReadOnly}}disabled{{end}} spellcheck="false">
+          <input name="Cooldown" value="{{$o.Cooldown}}" placeholder="{{if eq .CooldownSrc "default"}}default {{cooldown $.DefaultCooldown}} · e.g. 3d, 36h, 0{{else}}{{.CooldownSrc}}: {{cooldown .Cooldown}}{{end}}" maxlength="20" {{if $.ReadOnly}}disabled{{end}} spellcheck="false">
         </label>
         <label>Release notes repo
           <input name="ReleaseRepo" value="{{$o.ReleaseRepo}}" placeholder="{{if eq .RepoSrc "label"}}label: {{.ReleaseRepo}}{{else}}owner/repo or https://host/owner/repo{{end}}" {{if $.ReadOnly}}disabled{{end}} spellcheck="false">
@@ -110,6 +110,7 @@
     <div class="open">
       {{template "kind" .Kind}} <a href="/update/{{.ID}}">{{.Label}}</a> <span class="pill p-{{slug .Status}}">{{status .Status}}</span>
       {{if cooling .ReadyAt}}<span class="pill p-cooldown" title="Cooldown: Approve applies it by itself {{when .ReadyAt}}; ⚡ Update now skips the wait">⏳ waits {{until .ReadyAt}}</span>{{end}}
+      {{if .Security}}<span class="pill p-security" title="The release notes mention a security fix">🛡️ security</span>{{end}}
       {{if and .Auto (eq .Status "pending")}}<span class="muted small">auto</span>{{end}}
       {{if or (eq .Status "pending") (eq .Status "notify") (eq .Status "failed") (eq .Status "rolled_back")}}
       <span class="btns">
