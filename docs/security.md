@@ -55,6 +55,7 @@ proxy to it). The protections below limit who can steer it, and what reaches it.
 | Real client IPs | `X-Forwarded-For` is only believed from `MRDNA_TRUSTED_PROXIES`, so lockouts can't be dodged by faking it |
 | CSRF | every change needs a custom `X-MrDNA` header, which other sites can't send |
 | Browser hardening | strict Content-Security-Policy, no framing, `nosniff`; HSTS when served over HTTPS |
+| No cached copies | `Cache-Control: no-store` on every page and API answer behind the login, so a shared browser keeps nothing |
 | HTTPS | `MRDNA_TLS_CERT` + `MRDNA_TLS_KEY` (TLS 1.2+), or terminate TLS at a reverse proxy |
 | Server limits | header, read, write and idle timeouts; 64 KB header cap |
 
@@ -72,6 +73,7 @@ read it, which is why the setup check asks for HTTPS. For two-factor login, put 
 | Host routing | each button names its host; other hosts ignore it |
 | Minimal bot | no privileged intents; needs only View Channel, Send Messages, Embed Links, Read Message History |
 | Redacted alerts | failure alerts include the last 20 log lines with secrets removed (passwords, tokens, keys, URL credentials, private keys). `MRDNA_DISCORD_LOGS=false` sends no log lines at all |
+| No pings from text | message text carries container names, image labels, log lines and release notes written by others, so an `@everyone` in there stays text. Only `DISCORD_MENTION` pings, on failure alerts |
 
 Treat the allowed Discord accounts like admin accounts: turn on two-factor login for them.
 
@@ -115,7 +117,8 @@ New image versions are the main risk an updater adds. Mr-DNA's defences:
 
 Mr-DNA's own image: Alpine and Go base images pinned by digest, Go toolchain pinned, rebuilt
 weekly for security fixes, published for linux/amd64 and linux/arm64. CI runs `go vet`, the tests,
-a smoke test and Dockerfile and shell linters on every build.
+`govulncheck` (known vulnerabilities in the Go dependencies, which fails the build), a smoke test
+and Dockerfile and shell linters on every build.
 
 ## Stacks from git
 
@@ -129,6 +132,12 @@ With `MRDNA_GIT_PULL` (off by default, see [Stacks from git](git.md)):
   still apply to every image a commit names.
 - git and ssh run with a minimal environment: none of Mr-DNA's secrets are passed to them.
   Remote URLs are shown without passwords or tokens.
+- The checkout's own hooks and `.git/config` can't make git run programs as Mr-DNA: it forces
+  `core.hooksPath`, `core.fsmonitor`, `credential.helper`, `core.askPass`, `core.gitProxy`,
+  `core.alternateRefsCommand`, `protocol.ext.allow`, `merge.verifySignatures`,
+  `log.showSignature` and `pull.rebase` on every git command. git filter drivers are the
+  exception, so the checkout should belong to an account you trust with the host
+  ([details](git.md#what-git-may-do)).
 - `POST /hooks/git` exists only when `MRDNA_WEBHOOK_SECRET` is set. Every request must be signed
   with it (HMAC-SHA256 of the body, or GitLab's token), and failures count toward the same lockout
   as bad logins. A valid push can only start a pull and a check, never apply anything.

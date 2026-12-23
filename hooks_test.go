@@ -88,8 +88,16 @@ func TestRepoPath(t *testing.T) {
 	if !samePath("forge/owner/stacks", "Owner/Stacks") || samePath("owner/stacks2", "owner/stacks") || samePath("owner/stacks", "") {
 		t.Error("samePath")
 	}
-	if s := stripCreds("https://user:secret-token@git.example.com/o/r.git"); strings.Contains(s, "secret") || !strings.Contains(s, "user@") {
-		t.Errorf("stripCreds: %s", s)
+	for in, want := range map[string]string{
+		"https://user:secret-token@git.example.com/o/r.git": "https://git.example.com/o/r.git",
+		"https://ghp_secrettoken12345@github.com/o/r.git":   "https://github.com/o/r.git", // a token as the user name
+		"ssh://git@git.example.com:2222/o/r.git":            "ssh://git@git.example.com:2222/o/r.git",
+		"git@github.com:o/r.git":                            "git@github.com:o/r.git",
+		"https://github.com/o/r.git":                        "https://github.com/o/r.git",
+	} {
+		if got := stripCreds(in); got != want {
+			t.Errorf("stripCreds(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

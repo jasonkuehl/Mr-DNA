@@ -237,7 +237,8 @@ func (d *ControlDiscord) syncUpdate(host string, u RUpdate) {
 			content = d.c.cfg.DiscordMention
 		}
 		id, err := d.api.Send(d.channel, &discordgo.MessageSend{Content: content,
-			Embeds: []*discordgo.MessageEmbed{d.cdEmbed(host, u)}, Components: d.cdButtons(host, u)})
+			Embeds: []*discordgo.MessageEmbed{d.cdEmbed(host, u)}, Components: d.cdButtons(host, u),
+			AllowedMentions: mentionsFor(content, d.c.cfg.DiscordMention)})
 		if err != nil {
 			log.Printf("discord: post %s %s: %v", host, u.Key, err)
 			return
@@ -265,7 +266,7 @@ func (d *ControlDiscord) ping(host string, u RUpdate) {
 	if d.c.cfg.DiscordMention != "" {
 		msg = d.c.cfg.DiscordMention + " " + msg
 	}
-	_, _ = d.api.Send(d.channel, &discordgo.MessageSend{Content: truncate(msg, 1900)})
+	_, _ = d.api.Send(d.channel, &discordgo.MessageSend{Content: truncate(msg, 1900), AllowedMentions: mentionsFor(msg, d.c.cfg.DiscordMention)})
 }
 
 // syncEvents posts error events newer than the last one posted for host.
@@ -297,7 +298,7 @@ func (d *ControlDiscord) syncEvents(host string, events []Event) {
 		if d.c.cfg.DiscordMention != "" {
 			msg = d.c.cfg.DiscordMention + " " + msg
 		}
-		_, _ = d.api.Send(d.channel, &discordgo.MessageSend{Content: truncate(msg, 1900)})
+		_, _ = d.api.Send(d.channel, &discordgo.MessageSend{Content: truncate(msg, 1900), AllowedMentions: mentionsFor(msg, d.c.cfg.DiscordMention)})
 	}
 	if newest.After(last) {
 		_ = st.SetDiscordEventsAt(host, newest)
@@ -313,7 +314,7 @@ func (d *ControlDiscord) onInteraction(s *discordgo.Session, i *discordgo.Intera
 	reply := func(msg string) {
 		_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{Content: msg, Flags: discordgo.MessageFlagsEphemeral},
+			Data: &discordgo.InteractionResponseData{Content: msg, Flags: discordgo.MessageFlagsEphemeral, AllowedMentions: noMentions()},
 		})
 	}
 	host, action, id, ok := parseCDID(i.MessageComponentData().CustomID)
@@ -338,7 +339,7 @@ func (d *ControlDiscord) onInteraction(s *discordgo.Session, i *discordgo.Intera
 		Data: &discordgo.InteractionResponseData{Flags: discordgo.MessageFlagsEphemeral},
 	})
 	msg := d.run(host, action, id, "discord:"+who)
-	_, _ = s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{Content: &msg})
+	_, _ = s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{Content: &msg, AllowedMentions: noMentions()})
 }
 
 func parseCDID(cid string) (host, action string, id int64, ok bool) {
